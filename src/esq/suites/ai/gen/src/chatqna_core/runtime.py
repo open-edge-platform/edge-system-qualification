@@ -7,79 +7,17 @@ import time
 from pathlib import Path
 
 import yaml
+from esq.utils.genutils import (
+    INSECURE_HOST_IPS,
+    LOOPBACK_BIND,
+    LOOPBACK_HOST_IPS,
+    bind_compose_ports_to_loopback,
+    split_port_spec,
+)
 from sysagent.utils.core import check_command_available, run_command
 from sysagent.utils.infrastructure.retry import DEFAULT_MAX_ATTEMPTS, run_command_with_retry
 
 logger = logging.getLogger(__name__)
-
-
-_INSECURE_HOST_IPS = ("0.0.0.0", "::", "")
-_LOOPBACK_HOST_IPS = ("127.0.0.1", "localhost", "::1")
-_LOOPBACK_BIND = "127.0.0.1"
-
-
-def _normalize_port_entry(entry: object) -> tuple[object, bool, str]:
-    """Normalize a single compose ``ports:`` entry to bind to loopback.
-
-    Returns ``(new_entry, modified, reason)``. Container-only entries (no published
-    host port) and entries already bound to a non-wildcard, non-loopback IP are
-    returned unchanged. Short-form (``"PORT:PORT"``) and wildcard entries
-    (``0.0.0.0`` / ``::`` / empty host_ip) are rewritten to ``127.0.0.1``.
-    """
-    # Long-syntax dict form: {target, published, host_ip, protocol, mode}
-    if isinstance(entry, dict):
-        if "published" not in entry:
-            return entry, False, ""
-        host_ip = str(entry.get("host_ip", "")).strip()
-        if host_ip in _LOOPBACK_HOST_IPS:
-            return entry, False, ""
-        if host_ip in _INSECURE_HOST_IPS:
-            new = dict(entry)
-            new["host_ip"] = _LOOPBACK_BIND
-            return new, True, f"host_ip '{host_ip or '<unset>'}' -> {_LOOPBACK_BIND}"
-        return entry, False, ""
-
-    s = str(entry).strip()
-    if not s:
-        return entry, False, ""
-
-    # Preserve trailing protocol suffix (e.g. "/tcp", "/udp").
-    proto = ""
-    if "/" in s:
-        s, proto_part = s.split("/", 1)
-        proto = "/" + proto_part
-
-    # IPv6 bracket form: "[IP]:host:container"
-    if s.startswith("["):
-        end = s.find("]")
-        if end == -1:
-            return entry, False, ""  # malformed; let docker surface the error
-        ip = s[1:end]
-        rest = s[end + 1 :]  # noqa: E203
-        if ip in _LOOPBACK_HOST_IPS:
-            return entry, False, ""
-        if ip in _INSECURE_HOST_IPS:
-            new_str = f"{_LOOPBACK_BIND}{rest}{proto}"
-            return new_str, True, f"'[{ip}]{rest}' -> '{new_str}'"
-        return entry, False, ""
-
-    parts = s.split(":")
-    if len(parts) == 1:
-        # Container-only port, not published to host -> safe.
-        return entry, False, ""
-    if len(parts) == 2:
-        # Short form "host:container" -> Docker defaults to 0.0.0.0.
-        new_str = f"{_LOOPBACK_BIND}:{s}{proto}"
-        return new_str, True, f"short-form '{entry}' -> '{new_str}'"
-    # Three or more parts: explicit "IP:host:container" form.
-    ip = parts[0]
-    if ip in _LOOPBACK_HOST_IPS:
-        return entry, False, ""
-    if ip in _INSECURE_HOST_IPS:
-        rest = ":".join(parts[1:])
-        new_str = f"{_LOOPBACK_BIND}:{rest}{proto}"
-        return new_str, True, f"'{ip}:{rest}' -> '{new_str}'"
-    return entry, False, ""
 
 
 def _has_published_target_port(ports: object, target_port: int) -> bool:
@@ -129,85 +67,32 @@ def _has_exposed_target_port(expose: object, target_port: int) -> bool:
     return False
 
 
-def harden_compose_port_bindings(compose_file: str) -> None:
-    """Rewrite the local compose file so every published port binds to ``127.0.0.1``.
+def _publish_exposed_backend_ports(services: dict) -> list[str]:
+    """Publish backend port 8888 on loopback when upstream only ``expose``s it.
 
-    The upstream ``edge-ai-libraries`` compose uses Docker short-form port entries
-    (e.g. ``"8888:8888"``), which default to ``0.0.0.0`` (all interfaces). We are a
-    downstream consumer and must not edit the upstream artifact, but the local
-    cached copy we pass to ``docker compose`` is ours to harden. This function
-    normalizes the file in place; it is idempotent and a no-op once hardened.
+    Upstream v2026.2.0 compose changed backend 8888 from host-published ``ports``
+    to internal-only ``expose``. Our tests poll localhost:8888, so keep that working.
     """
-    compose_path = Path(compose_file).expanduser().resolve()
-    if not compose_path.is_file():
-        return  # Path existence is enforced later in ``validate_paths``.
-
-    try:
-        with compose_path.open("r", encoding="utf-8") as f:
-            compose_config = yaml.safe_load(f) or {}
-    except Exception as e:
-        raise RuntimeError(f"Failed to parse compose file for port hardening: {compose_file}. Error: {e}")
-
-    services = compose_config.get("services", {})
-    if not isinstance(services, dict):
-        return
-
-    changed = False
+    changes: list[str] = []
     for service_name, service_config in services.items():
         if not isinstance(service_config, dict):
             continue
-
-        # Upstream v2026.2.0 compose changed backend 8888 from host-published
-        # ``ports`` to internal-only ``expose``. Our tests intentionally poll
-        # localhost:8888, so preserve backward compatibility by publishing 8888
-        # to loopback for backend services when it is only exposed.
-        if service_name.startswith("chatqna-core-") and service_name != "chatqna-core-ui":
-            ports_obj = service_config.get("ports", [])
-            expose_obj = service_config.get("expose", [])
-            if _has_exposed_target_port(expose_obj, 8888) and not _has_published_target_port(ports_obj, 8888):
-                ports_list = list(ports_obj) if isinstance(ports_obj, list) else []
-                ports_list.append(f"{_LOOPBACK_BIND}:8888:8888")
-                service_config["ports"] = ports_list
-                changed = True
-                logger.info(
-                    "Added loopback port publish for service '%s' in %s: %s",
-                    service_name,
-                    compose_path.name,
-                    f"{_LOOPBACK_BIND}:8888:8888",
-                )
-
-        ports = service_config.get("ports", [])
-        if not isinstance(ports, list) or not ports:
+        if not service_name.startswith("chatqna-core-") or service_name == "chatqna-core-ui":
             continue
-        new_ports: list[object] = []
-        for entry in ports:
-            new_entry, modified, reason = _normalize_port_entry(entry)
-            if modified:
-                changed = True
-                logger.info(
-                    "Hardened port binding for service '%s' in %s: %s",
-                    service_name,
-                    compose_path.name,
-                    reason,
-                )
-            new_ports.append(new_entry)
-        service_config["ports"] = new_ports
-
-    if changed:
-        try:
-            with compose_path.open("w", encoding="utf-8") as f:
-                yaml.safe_dump(compose_config, f, default_flow_style=False, sort_keys=False)
-        except Exception as e:
-            raise RuntimeError(f"Failed to write hardened compose file: {compose_file}. Error: {e}")
-        logger.info("Compose port bindings hardened to %s in %s", _LOOPBACK_BIND, compose_path)
-    else:
-        logger.debug("Compose port bindings already restricted to loopback: %s", compose_path)
+        ports_obj = service_config.get("ports", [])
+        expose_obj = service_config.get("expose", [])
+        if _has_exposed_target_port(expose_obj, 8888) and not _has_published_target_port(ports_obj, 8888):
+            ports_list = list(ports_obj) if isinstance(ports_obj, list) else []
+            ports_list.append(f"{LOOPBACK_BIND}:8888:8888")
+            service_config["ports"] = ports_list
+            changes.append(f"{service_name}: published {LOOPBACK_BIND}:8888:8888")
+    return changes
 
 
 def validate_compose_port_bindings(compose_file: str) -> None:
     """Strict post-hardening check: fail if any published port is not bound to loopback.
 
-    Run after :func:`harden_compose_port_bindings`. Catches both explicit wildcard
+    Run after :func:`bind_compose_ports_to_loopback`. Catches both explicit wildcard
     binds (``0.0.0.0:host:container``) and Docker short-form entries
     (``"host:container"``) that implicitly resolve to ``0.0.0.0``.
     """
@@ -238,12 +123,12 @@ def validate_compose_port_bindings(compose_file: str) -> None:
                 if "published" not in entry:
                     continue
                 host_ip = str(entry.get("host_ip", "")).strip()
-                if host_ip in _LOOPBACK_HOST_IPS:
+                if host_ip in LOOPBACK_HOST_IPS:
                     continue
-                if host_ip in _INSECURE_HOST_IPS:
+                if host_ip in INSECURE_HOST_IPS:
                     raise RuntimeError(
                         f"Service '{service_name}' publishes port {entry.get('published')} without "
-                        f"a loopback host_ip in compose file {compose_path}. Expected host_ip={_LOOPBACK_BIND}."
+                        f"a loopback host_ip in compose file {compose_path}. Expected host_ip={LOOPBACK_BIND}."
                     )
                 logger.warning(
                     "Service '%s' binds to non-loopback host_ip '%s' (entry: %r). "
@@ -251,7 +136,7 @@ def validate_compose_port_bindings(compose_file: str) -> None:
                     service_name,
                     host_ip,
                     entry,
-                    _LOOPBACK_BIND,
+                    LOOPBACK_BIND,
                 )
                 continue
 
@@ -267,29 +152,29 @@ def validate_compose_port_bindings(compose_file: str) -> None:
                 if end == -1:
                     continue
                 ip = s[1:end]
-                if ip in _LOOPBACK_HOST_IPS:
+                if ip in LOOPBACK_HOST_IPS:
                     continue
                 raise RuntimeError(
                     f"Service '{service_name}' publishes port via non-loopback IPv6 bind '{entry}' "
                     f"in {compose_path}. Expected loopback (::1)."
                 )
 
-            parts = s.split(":")
+            parts = split_port_spec(s)
             if len(parts) == 1:
                 # Container-only, not published -> safe.
                 continue
             if len(parts) == 2:
                 raise RuntimeError(
                     f"Service '{service_name}' uses Docker short-form port '{entry}' in {compose_path}, "
-                    f"which binds to all interfaces (0.0.0.0). Expected '{_LOOPBACK_BIND}:{s}'."
+                    f"which binds to all interfaces (0.0.0.0). Expected '{LOOPBACK_BIND}:{s}'."
                 )
             ip = parts[0]
-            if ip in _LOOPBACK_HOST_IPS:
+            if ip in LOOPBACK_HOST_IPS:
                 continue
-            if ip in _INSECURE_HOST_IPS:
+            if ip in INSECURE_HOST_IPS:
                 raise RuntimeError(
                     f"Service '{service_name}' binds port '{entry}' to all interfaces in {compose_path}. "
-                    f"Expected host IP '{_LOOPBACK_BIND}'."
+                    f"Expected host IP '{LOOPBACK_BIND}'."
                 )
             logger.warning(
                 "Service '%s' binds to non-loopback address '%s' in port '%s'. "
@@ -297,7 +182,7 @@ def validate_compose_port_bindings(compose_file: str) -> None:
                 service_name,
                 ip,
                 entry,
-                _LOOPBACK_BIND,
+                LOOPBACK_BIND,
             )
 
     logger.debug("Port binding security validation passed for %s", compose_file)
@@ -428,7 +313,7 @@ class ChatQnAComposeManager:
         # 0.0.0.0 (all interfaces). Harden the local cached copy in place by
         # rewriting every published port to bind to 127.0.0.1, then run the strict
         # validator as a post-rewrite sanity check.
-        harden_compose_port_bindings(self.compose_file)
+        bind_compose_ports_to_loopback(self.compose_file, extra_hardening=_publish_exposed_backend_ports)
         validate_compose_port_bindings(self.compose_file)
 
     def _compose_cmd(self, sub_cmd: list[str]) -> list[str]:

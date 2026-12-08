@@ -11,6 +11,7 @@ from pathlib import Path
 
 import allure
 import pytest
+from esq.utils.genutils import bind_compose_ports_to_loopback
 from sysagent.utils.core import Metrics, Result, run_command
 from sysagent.utils.system.ov_helper import get_available_devices_by_category
 
@@ -137,6 +138,8 @@ def test_lp_vlm(
                 pytest.fail(error_msg)
         else:
             logger.info(f"Loss Prevention directory already exists: {lp_base_dir}")
+
+        bind_compose_ports_to_loopback(os.path.join(lp_base_dir, "src", "docker-compose.yml"))
 
         # Step 3: Prepare assets/dependencies
         def prepare_assets():

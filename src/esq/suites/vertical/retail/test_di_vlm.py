@@ -9,6 +9,7 @@ import shutil
 
 import allure
 import pytest
+from esq.utils.genutils import bind_compose_ports_to_loopback
 from sysagent.utils.core import Metrics, Result, get_metric_name_for_device, run_command
 from sysagent.utils.system.ov_helper import get_available_devices_by_category
 
@@ -166,6 +167,8 @@ def test_di_vlm(
                     stream_output=True,
                     timeout=120,
                 )
+
+        bind_compose_ports_to_loopback(os.path.join(di_base_dir, "docker-compose.yaml"))
 
         # ================================================================
         # STEP 3: Prepare Assets/Dependencies (run per device in STEP 4)

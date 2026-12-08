@@ -430,7 +430,8 @@ def start_qemu_vm(
         qemu_args.extend(
             [
                 "-netdev",
-                f"user,id=net0,hostfwd=tcp::{ssh_host_port}-:22",
+                # An empty host address would bind the forward on all interfaces.
+                f"user,id=net0,hostfwd=tcp:127.0.0.1:{ssh_host_port}-:22",
                 "-device",
                 "virtio-net-pci,netdev=net0",
             ]

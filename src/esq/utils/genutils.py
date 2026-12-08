@@ -21,12 +21,13 @@ import warnings
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 import allure
 import matplotlib
 import matplotlib.pyplot as plt
 import pandas as pd
+import yaml
 
 # Configure matplotlib for headless CI environments
 matplotlib.use("Agg")
@@ -1272,3 +1273,158 @@ def extract_zip_archive(zip_path: Path, extract_to: Path, search_dir: Optional[s
     except Exception as e:
         logger.error(f"Failed to extract {zip_path}: {e}")
         return False
+
+
+INSECURE_HOST_IPS = ("0.0.0.0", "::", "")
+LOOPBACK_HOST_IPS = ("127.0.0.1", "localhost", "::1")
+LOOPBACK_BIND = "127.0.0.1"
+
+
+def split_port_spec(spec: str) -> List[str]:
+    """Split a compose port string on ':' while ignoring colons inside ``${...}`` (e.g. ``${PORT:-8002}``)."""
+    parts: List[str] = []
+    current = ""
+    depth = 0
+    for ch in spec:
+        if ch == "{":
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+        elif ch == ":" and depth == 0:
+            parts.append(current)
+            current = ""
+            continue
+        current += ch
+    parts.append(current)
+    return parts
+
+
+def _normalize_port_entry(entry: object) -> tuple[object, bool, str]:
+    """Normalize a single compose ``ports:`` entry to bind to loopback.
+
+    Returns ``(new_entry, modified, reason)``. Container-only entries (no published
+    host port) and entries already bound to a non-wildcard, non-loopback IP are
+    returned unchanged. Short-form (``"PORT:PORT"``) and wildcard entries
+    (``0.0.0.0`` / ``::`` / empty host_ip) are rewritten to ``127.0.0.1``.
+    """
+    # Long-syntax dict form: {target, published, host_ip, protocol, mode}
+    if isinstance(entry, dict):
+        if "published" not in entry:
+            return entry, False, ""
+        host_ip = str(entry.get("host_ip", "")).strip()
+        if host_ip in LOOPBACK_HOST_IPS:
+            return entry, False, ""
+        if host_ip in INSECURE_HOST_IPS:
+            new = dict(entry)
+            new["host_ip"] = LOOPBACK_BIND
+            return new, True, f"host_ip '{host_ip or '<unset>'}' -> {LOOPBACK_BIND}"
+        return entry, False, ""
+
+    s = str(entry).strip()
+    if not s:
+        return entry, False, ""
+
+    # Preserve trailing protocol suffix (e.g. "/tcp", "/udp").
+    proto = ""
+    if "/" in s:
+        s, proto_part = s.split("/", 1)
+        proto = "/" + proto_part
+
+    # IPv6 bracket form: "[IP]:host:container"
+    if s.startswith("["):
+        end = s.find("]")
+        if end == -1:
+            return entry, False, ""  # malformed; let docker surface the error
+        ip = s[1:end]
+        rest = s[end + 1 :]  # noqa: E203
+        if ip in LOOPBACK_HOST_IPS:
+            return entry, False, ""
+        if ip in INSECURE_HOST_IPS:
+            new_str = f"{LOOPBACK_BIND}{rest}{proto}"
+            return new_str, True, f"'[{ip}]{rest}' -> '{new_str}'"
+        return entry, False, ""
+
+    parts = split_port_spec(s)
+    if len(parts) == 1:
+        # Container-only port, not published to host -> safe.
+        return entry, False, ""
+    if len(parts) == 2:
+        # Short form "host:container" -> Docker defaults to 0.0.0.0.
+        new_str = f"{LOOPBACK_BIND}:{s}{proto}"
+        return new_str, True, f"short-form '{entry}' -> '{new_str}'"
+    # Three or more parts: explicit "IP:host:container" form.
+    ip = parts[0]
+    if ip in LOOPBACK_HOST_IPS:
+        return entry, False, ""
+    if ip in INSECURE_HOST_IPS:
+        rest = ":".join(parts[1:])
+        new_str = f"{LOOPBACK_BIND}:{rest}{proto}"
+        return new_str, True, f"'{ip}:{rest}' -> '{new_str}'"
+    return entry, False, ""
+
+
+def bind_compose_ports_to_loopback(
+    compose_path: Union[str, Path],
+    extra_hardening: Optional[Callable[[Dict[str, Any]], List[str]]] = None,
+) -> List[str]:
+    """
+    Rewrite published ports in a compose file so they bind to 127.0.0.1 only.
+
+    Handles short-form (``"8080:80"``), wildcard-IP and long-syntax entries.
+    Idempotent: entries already bound to a specific IP are left untouched. The file
+    is re-serialized with PyYAML when changes are needed, so comments are not kept.
+
+    Args:
+        compose_path: Path to the docker compose file.
+        extra_hardening: Optional hook called with the ``services`` mapping before the
+            rewrite. It may mutate services in place and returns descriptions of its changes.
+
+    Returns:
+        Descriptions of the changes made (empty if nothing changed or file is missing).
+
+    Raises:
+        RuntimeError: If the compose file cannot be parsed or written.
+    """
+    compose_path = Path(compose_path).expanduser().resolve()
+    if not compose_path.is_file():
+        logger.warning(f"Compose file not found, ports not restricted: {compose_path}")
+        return []
+
+    try:
+        with compose_path.open("r", encoding="utf-8") as f:
+            compose_config = yaml.safe_load(f) or {}
+    except Exception as e:
+        raise RuntimeError(f"Failed to parse compose file for port hardening: {compose_path}. Error: {e}") from e
+
+    services = compose_config.get("services", {}) if isinstance(compose_config, dict) else {}
+    if not isinstance(services, dict):
+        return []
+
+    changes: List[str] = []
+    if extra_hardening:
+        changes.extend(extra_hardening(services))
+
+    for service_name, service_config in services.items():
+        if not isinstance(service_config, dict):
+            continue
+        ports = service_config.get("ports", [])
+        if not isinstance(ports, list) or not ports:
+            continue
+
+        new_ports: List[Any] = []
+        for entry in ports:
+            new_entry, modified, reason = _normalize_port_entry(entry)
+            if modified:
+                changes.append(f"{service_name}: {reason}")
+                logger.info(f"Hardened port binding for service '{service_name}' in {compose_path.name}: {reason}")
+            new_ports.append(new_entry)
+        service_config["ports"] = new_ports
+
+    if changes:
+        try:
+            with compose_path.open("w", encoding="utf-8") as f:
+                yaml.safe_dump(compose_config, f, default_flow_style=False, sort_keys=False)
+        except Exception as e:
+            raise RuntimeError(f"Failed to write hardened compose file: {compose_path}. Error: {e}") from e
+        logger.info(f"Compose port bindings restricted to {LOOPBACK_BIND} in {compose_path}")
+    return changes

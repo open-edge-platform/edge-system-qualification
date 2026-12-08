@@ -665,7 +665,7 @@ SEGMENT_PATTERNS = {
             142,  # Multiple: CFL-U, KBL-U
             190,  # N-series (Alder Lake-N / Twin Lake-N)
         ],
-        "suffix_patterns": ["H", "U", "P", "HX", "HK", "G1", "G4", "G7"],  # Mobile suffixes
+        "suffix_patterns": ["H", "U", "P", "HX", "HK", "HR", "G1", "G4", "G7"],  # Mobile suffixes
     },
     "embedded": {
         "brand_patterns": [
@@ -675,8 +675,8 @@ SEGMENT_PATTERNS = {
             r"Intel\(R\) Core\(TM\) [3579] \d+[A-Z]*E\b",  # Core Series 2 Embedded
         ],
         "model_patterns": [96, 183],  # EHL, BTL-S (Bartlett Lake Embedded)
-        # Embedded suffixes: E=Embedded, TE=IoT, MRE/RE=Reliability Enhanced
-        "suffix_patterns": ["E", "TE", "MRE", "RE"],
+        # Embedded suffixes: E=Embedded, TE=IoT, MRE/RE=Reliability Enhanced, HRE=H-series Reliability Enhanced
+        "suffix_patterns": ["E", "TE", "MRE", "RE", "HRE"],
         "core_count_max": 32,  # High-performance embedded (Bartlett Lake has 24 cores)
     },
     "workstation": {

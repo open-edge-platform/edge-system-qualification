@@ -304,7 +304,7 @@ class SystemValidator:
                 }
             )
 
-        # CPU Ultra Mobile requirement (suffixes: H, U, V, HX, P)
+        # CPU Ultra Mobile requirement (suffixes: H, HX, HR, HRE, U, V, P, RE)
         if "cpu_ultra_mobile_required" in hw_requirements and hw_requirements["cpu_ultra_mobile_required"]:
             cpu_info = hardware.get("cpu", {})
             cpu_brand = cpu_info.get("brand", "")
@@ -314,7 +314,7 @@ class SystemValidator:
                     "name": "Intel Ultra Mobile CPU",
                     "passed": is_ultra_mobile,
                     "actual": cpu_brand,
-                    "required": "Intel Ultra CPU with mobile suffix (H, U, V, HX, P)",
+                    "required": "Intel Ultra CPU with mobile suffix (H, HX, HR, HRE, U, V, P, RE)",
                     "category": "hardware.cpu.ultra.mobile",
                 }
             )
@@ -892,7 +892,7 @@ class SystemValidator:
 
     def _is_ultra_mobile_cpu(self, cpu_brand: str) -> bool:
         """
-        Check if CPU is Intel Ultra Mobile (suffixes: H, U, V, HX, P).
+        Check if CPU is Intel Ultra Mobile (suffixes: H, HX, HR, HRE, U, V, P, RE).
 
         Mobile suffixes take priority over desktop suffixes when both present.
         Examples:
@@ -910,11 +910,12 @@ class SystemValidator:
         if not cpu_brand or "ultra" not in cpu_brand.lower():
             return False
 
-        # Check for mobile suffixes: H, U, V, HX, P
+        # Check for mobile suffixes: H, HX, HR, HRE, U, V, P, RE
         # Mobile suffixes have priority - if ANY mobile suffix present, it's mobile
-        # Pattern: number followed by mobile suffix (e.g., "165H", "288V", "125U", "285HX")
+        # Pattern: number followed by mobile suffix (e.g., "165H", "288V", "125U", "285HX", "358HR", "366HRE")
+        # Longer suffixes come first so the whole suffix is matched; \b rejects partial matches.
 
-        mobile_pattern = r"\d+(HX|H|U|V|P)\b"
+        mobile_pattern = r"\d+(HRE|HR|HX|H|U|V|P|RE)\b"
         return bool(re.search(mobile_pattern, cpu_brand, re.IGNORECASE))
 
     def _is_ultra_desktop_cpu(self, cpu_brand: str) -> bool:
@@ -925,7 +926,7 @@ class SystemValidator:
         - Suffixes: K, F, KF, T
         - No suffix: Core Ultra 9 285, Core Ultra 7 265 (default to desktop)
 
-        Mobile takes priority: If ANY mobile suffix (H, U, V, HX, P) present, NOT desktop.
+        Mobile takes priority: If ANY mobile suffix (H, HX, HR, HRE, U, V, P, RE) present, NOT desktop.
 
         Examples:
         - Intel Core Ultra 9 processor 285K (desktop with K)

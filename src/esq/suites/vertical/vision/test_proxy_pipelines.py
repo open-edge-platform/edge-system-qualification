@@ -19,6 +19,7 @@ from esq.utils.media import (
     get_x11_environment,
     get_x11_volumes,
 )
+from esq.utils.media.container_memory import cap_container_memory
 from esq.utils.media.validation import detect_platform_type, get_unsupported_metro_dgpu_ids
 from sysagent.utils.config import ensure_dir_permissions
 from sysagent.utils.core import Metrics, Result
@@ -686,25 +687,27 @@ def _run_proxy_pipeline_container(
     try:
         # Use DockerClient.run_container in batch mode
         # Run as dlstreamer (non-root) with specific caps instead of privileged mode
-        result = docker_client.run_container(
-            name=container_name,
-            image=f"{image_name}:{image_tag}",
-            entrypoint=entrypoint,
-            command=command,
-            volumes=volumes,
-            devices=container_devices,
-            environment=environment,
-            group_add=[render_gid, user_gid],
-            cap_add=["PERFMON", "SYS_ADMIN"],  # Required for GPU access and performance monitoring (intel_gpu_top, xpu-smi)
-            network_mode="host",  # Required for inter-process communication
-            ipc_mode="host",  # Required for shared memory
-            working_dir="/home/dlstreamer",
-            mode="batch",
-            detach=True,  # Required for batch mode
-            remove=True,  # Remove container after completion to free resources
-            attach_logs=True,  # Attach logs to Allure report
-            timeout=timeout,  # Container-level timeout from profile config
-        )
+        # RAM is capped so a runaway pipeline is OOM-killed inside the container, not the host
+        with cap_container_memory(docker_client, container_name):
+            result = docker_client.run_container(
+                name=container_name,
+                image=f"{image_name}:{image_tag}",
+                entrypoint=entrypoint,
+                command=command,
+                volumes=volumes,
+                devices=container_devices,
+                environment=environment,
+                group_add=[render_gid, user_gid],
+                cap_add=["PERFMON", "SYS_ADMIN"],  # Required for GPU access and performance monitoring (intel_gpu_top, xpu-smi)
+                network_mode="host",  # Required for inter-process communication
+                ipc_mode="host",  # Required for shared memory
+                working_dir="/home/dlstreamer",
+                mode="batch",
+                detach=True,  # Required for batch mode
+                remove=True,  # Remove container after completion to free resources
+                attach_logs=True,  # Attach logs to Allure report
+                timeout=timeout,  # Container-level timeout from profile config
+            )
 
         exit_code = result.get("container_info", {}).get("exit_code", 1)
         logger.info(f"Container {container_name} completed with exit code: {exit_code}")

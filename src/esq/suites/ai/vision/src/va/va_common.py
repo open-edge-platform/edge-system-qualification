@@ -27,6 +27,7 @@ from sysagent.utils.core import Metrics, Result
 from sysagent.utils.infrastructure import DockerClient
 
 from esq.utils.genutils import plot_grouped_bar_chart
+from esq.utils.media.container_memory import cap_container_memory
 from esq.utils.media.validation import normalize_device_name
 
 logger = logging.getLogger(__name__)
@@ -336,28 +337,30 @@ def run_va_container(
     try:
         # Use DockerClient.run_container in batch mode
         # Run as dlstreamer (non-root) with specific caps for telemetry collection
-        result = docker_client.run_container(
-            name=container_name,
-            image=f"{image_name}:{image_tag}",
-            entrypoint=entrypoint,
-            command=command,
-            volumes=volumes,
-            devices=container_devices,
-            environment=environment,
-            group_add=[render_gid, user_gid],
-            cap_add=[
-                "PERFMON",
-                "SYS_ADMIN",
-                "DAC_READ_SEARCH",
-            ],  # Required for GPU access, performance monitoring (intel_gpu_top, xpu-smi), and RAPL energy reading
-            network_mode="host",
-            ipc_mode="host",
-            working_dir="/home/dlstreamer",
-            mode="batch",
-            detach=True,
-            remove=False,
-            attach_logs=True,
-        )
+        # RAM is capped so a runaway pipeline is OOM-killed inside the container, not the host
+        with cap_container_memory(docker_client, container_name):
+            result = docker_client.run_container(
+                name=container_name,
+                image=f"{image_name}:{image_tag}",
+                entrypoint=entrypoint,
+                command=command,
+                volumes=volumes,
+                devices=container_devices,
+                environment=environment,
+                group_add=[render_gid, user_gid],
+                cap_add=[
+                    "PERFMON",
+                    "SYS_ADMIN",
+                    "DAC_READ_SEARCH",
+                ],  # Required for GPU access, performance monitoring (intel_gpu_top, xpu-smi), and RAPL energy reading
+                network_mode="host",
+                ipc_mode="host",
+                working_dir="/home/dlstreamer",
+                mode="batch",
+                detach=True,
+                remove=False,
+                attach_logs=True,
+            )
 
         exit_code = result.get("container_info", {}).get("exit_code", 1)
         logger.info(f"Container {container_name} completed with exit code: {exit_code}")

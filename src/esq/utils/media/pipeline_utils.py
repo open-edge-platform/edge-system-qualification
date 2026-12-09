@@ -32,6 +32,9 @@ try:
     from esq.utils.media.memory_utils import (
         get_memory_based_max_streams,
         check_available_memory,
+        estimate_memory_gb,
+        get_memory_info,
+        get_runtime_min_available_gb,
         log_memory_status,
         PSUTIL_AVAILABLE,
     )
@@ -62,6 +65,9 @@ except ModuleNotFoundError:
         from .memory_utils import (
             get_memory_based_max_streams,
             check_available_memory,
+            estimate_memory_gb,
+            get_memory_info,
+            get_runtime_min_available_gb,
             log_memory_status,
             PSUTIL_AVAILABLE,
         )
@@ -74,6 +80,15 @@ except ModuleNotFoundError:
 
         def check_available_memory(min_available_gb: float = 4.0, logger=None) -> bool:
             return True  # Assume OK if we can't check
+
+        def estimate_memory_gb(samples, streams):
+            return None
+
+        def get_memory_info():
+            return 0.0, 0.0, 0.0
+
+        def get_runtime_min_available_gb(total_gb=None) -> float:
+            return 0.0
 
         def log_memory_status(logger, prefix: str = "") -> None:
             pass
@@ -171,6 +186,8 @@ class BaseDLBenchmark:
         self.telemetry_list = []
         self.loop_video_commands = []
         self.available_va_plugins = ""
+        # Peak RAM growth (GB) observed per tested stream count; reset per test round
+        self._memory_samples = {}
 
         self.logger = logging.getLogger(self.__class__.__name__)
 
@@ -476,6 +493,18 @@ class BaseDLBenchmark:
         # Store expected stream count for parsing validation
         self._expected_stream_count = expected_stream_count
 
+        runtime_floor_gb = get_runtime_min_available_gb() if PSUTIL_AVAILABLE else 0.0
+
+        # Skip a stream count that earlier iterations show will not fit in RAM
+        if PSUTIL_AVAILABLE and expected_stream_count:
+            estimate_gb = estimate_memory_gb(self._memory_samples, expected_stream_count)
+            available_gb = get_memory_info()[1]
+            if estimate_gb is not None and estimate_gb > available_gb - runtime_floor_gb:
+                self.logger.warning(
+                    f"[MEMORY] Skipping {expected_stream_count} streams: estimated {estimate_gb:.1f}GB needed, "
+                    f"{available_gb:.1f}GB available (floor {runtime_floor_gb:.1f}GB)"
+                )
+                return 0.0, 1
         # Only use unique filenames for VSaaS benchmark
         # VSaaS uses gvafpscounter which has state persistence issues across test runs
         # LPR/SmartNVR don't need this workaround
@@ -509,6 +538,10 @@ class BaseDLBenchmark:
             self.logger.error(f"Failed to create result file: {e}")
             return 0.0, 1
 
+        baseline_available_gb = get_memory_info()[1] if PSUTIL_AVAILABLE else 0.0
+        min_available_gb = baseline_available_gb
+        oom_aborted = False
+
         gst_process = secure_popen(
             ["bash", "./run_pipeline.sh", self.device, gst_cmd],
             text=True,
@@ -530,6 +563,20 @@ class BaseDLBenchmark:
             while gst_process.poll() is None:
                 current_time = time.time()
                 elapsed = current_time - start_wait_time
+
+                # Abort before the kernel OOM killer takes down the host (unified-memory platforms)
+                if PSUTIL_AVAILABLE:
+                    available_gb = get_memory_info()[1]
+                    min_available_gb = min(min_available_gb, available_gb)
+                    if available_gb < runtime_floor_gb:
+                        oom_aborted = True
+                        self.logger.error(
+                            f"[MEMORY] Only {available_gb:.1f}GB available (floor {runtime_floor_gb:.1f}GB) "
+                            f"with {expected_stream_count} streams; aborting pipeline to avoid OOM"
+                        )
+                        self._kill_process_tree(gst_process)
+                        status = 1
+                        break
 
                 # Log progress every 30 seconds to show pipeline is still running
                 if current_time - last_progress_log >= 30:
@@ -587,7 +634,7 @@ class BaseDLBenchmark:
                     gst_process.wait()
                     self.logger.info("Pipeline killed after no output for 120s")
                     break
-                time.sleep(1)
+                time.sleep(0.5)
         except Exception as e:
             self.logger.error(f"An error occurred: {e}")
         finally:
@@ -617,6 +664,16 @@ class BaseDLBenchmark:
             # Only stop telemetry if not already stopped due to iteration timeout
             if not iteration_timeout_triggered:
                 self.stop_telemetry()
+
+        if PSUTIL_AVAILABLE and expected_stream_count:
+            peak_growth_gb = baseline_available_gb - min_available_gb
+            if peak_growth_gb > 0:
+                self._memory_samples[expected_stream_count] = peak_growth_gb
+                self.logger.info(f"[MEMORY] {expected_stream_count} streams peaked at +{peak_growth_gb:.1f}GB RAM")
+
+        if oom_aborted:
+            gc.collect()
+            return 0.0, 1
 
         # Copy result file content before potential issues with next iteration
         # Read from the unique file we created for this iteration
@@ -835,6 +892,24 @@ class BaseDLBenchmark:
 
         return avg_fps, status
 
+    def _kill_process_tree(self, process):
+        """Terminate ``process`` and all its descendants (gst-launch runs under a bash wrapper)."""
+        children = []
+        if PSUTIL_AVAILABLE:
+            try:
+                import psutil
+
+                children = psutil.Process(process.pid).children(recursive=True)
+            except Exception:
+                children = []
+        for child in children:
+            try:
+                child.kill()
+            except Exception:
+                pass
+        process.kill()
+        process.wait()
+
     def _meet_target_fps(self, fps):
         """
         Check if FPS meets target threshold.
@@ -876,6 +951,7 @@ class BaseDLBenchmark:
             int or str: Maximum concurrent streams, or formatted result string
         """
         quick_search = True
+        self._memory_samples = {}
         low = 1
         # Cap the binary search starting point to avoid timeout on slower platforms
         # If max_binary_search_start is set in config, use min(ref_stream, max_binary_search_start)
@@ -1048,6 +1124,7 @@ class BaseDLBenchmark:
             self.logger.warning("Adaptive search not available, falling back to linear search")
             return self.run_test_round(resolution, codec, bitrate, ref_stream, model_name, max_stream)
 
+        self._memory_samples = {}
         self.logger.info(f"[PROGRESS] Starting adaptive search for model: {model_name}")
         self.logger.info(
             f"[PROGRESS] Parameters: max_stream={max_stream}, ref_stream={ref_stream}, "

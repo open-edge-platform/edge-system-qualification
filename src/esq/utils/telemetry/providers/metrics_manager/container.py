@@ -15,6 +15,9 @@ Hub (never builds from source) as a process-wide singleton:
   via the existing process-wide cleanup registry in
   ``esq.utils.telemetry.providers.platform_telemetry.cleanup``, to avoid
   leaving residual containers behind.
+* Removed by a detached reaper process if ESQ dies without running that
+  cleanup (SIGKILL, kernel OOM killer), and never reused when its owner
+  process is gone.
 
 Mirrors the install/start/stop shape of the legacy ``qmmd_installer`` module
 it replaces, but manages a Docker container instead of a locally-built Rust
@@ -24,12 +27,17 @@ binary.
 from __future__ import annotations
 
 import logging
+import os
+import subprocess  # nosec B404 # detached reaper process
+import sys
 import threading
 import time
 from typing import Any, Dict, Optional
 
 import requests
 from sysagent.utils.infrastructure import DockerClient
+
+from esq.utils.process_utils import get_process_start_time, is_process_running
 
 from .configs import get_metrics_manager_configs
 
@@ -39,6 +47,38 @@ _lock = threading.Lock()
 _docker_client: Optional[DockerClient] = None
 _base_url: Optional[str] = None
 _cleanup_registered = False
+_reaper: Optional[subprocess.Popen] = None
+
+_OWNER_LABEL = "esq.owner.pid"
+_OWNER_START_LABEL = "esq.owner.start"
+
+# Waits for the owner (pid + start time) to exit, then force-removes the container by ID.
+# Runs standalone in a detached interpreter, so the liveness check stays inline.
+_REAPER_CODE = (
+    "import os, sys, time\n"
+    "pid, start, cid = int(sys.argv[1]), sys.argv[2], sys.argv[3]\n"
+    "def alive():\n"
+    "    try:\n"
+    "        os.kill(pid, 0)\n"
+    "    except ProcessLookupError:\n"
+    "        return False\n"
+    "    except PermissionError:\n"
+    "        pass\n"
+    "    if not start:\n"
+    "        return True\n"
+    "    try:\n"
+    "        with open('/proc/%d/stat' % pid) as f:\n"
+    "            return f.read().rsplit(')', 1)[1].split()[19] == start\n"
+    "    except (OSError, IndexError):\n"
+    "        return False\n"
+    "while alive():\n"
+    "    time.sleep(5)\n"
+    "try:\n"
+    "    import docker\n"
+    "    docker.from_env().containers.get(cid).remove(force=True)\n"
+    "except Exception:\n"
+    "    pass\n"
+)
 
 _CONTAINER_PORTS = {
     "9090/tcp": "api",
@@ -67,6 +107,48 @@ def _resolve_render_gid(docker_cfg: Dict[str, Any]) -> int:
             fallback,
         )
         return fallback
+
+
+def _owner_labels() -> Dict[str, str]:
+    """Labels identifying this process; the start time protects against PID reuse."""
+    labels = {_OWNER_LABEL: str(os.getpid())}
+    start_time = get_process_start_time(os.getpid())
+    if start_time is not None:
+        labels[_OWNER_START_LABEL] = str(start_time)
+    return labels
+
+
+def _owned_by_live_process(client: DockerClient, name: str) -> bool:
+    """True if the named container was started by an ESQ process that is still running."""
+    try:
+        labels = client.client.containers.get(name).labels
+        owner = labels.get(_OWNER_LABEL)
+        start_time = labels.get(_OWNER_START_LABEL)
+        return owner is not None and is_process_running(int(owner), int(start_time) if start_time else None)
+    except Exception:
+        return False
+
+
+def _spawn_reaper(container_id: str) -> None:
+    """Start a detached process that removes the container once this process is gone.
+
+    ``atexit``/signal handlers cannot run after SIGKILL or a kernel OOM kill, which
+    would otherwise leave the container running indefinitely.
+    """
+    global _reaper
+    start_time = get_process_start_time(os.getpid())
+    start_arg = "" if start_time is None else str(start_time)
+    try:
+        _reaper = subprocess.Popen(  # nosec B603 # fixed argv, no shell
+            [sys.executable, "-c", _REAPER_CODE, str(os.getpid()), start_arg, str(container_id)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+    except OSError as exc:
+        logger.warning("Could not start Metrics Manager orphan reaper: %s", exc)
 
 
 def _health_url(cfg: Dict[str, Any]) -> str:
@@ -147,10 +229,14 @@ def ensure_metrics_manager_running() -> Optional[str]:
         name = str(docker_cfg["container_name"])
         image = f"{docker_cfg['image']}:{docker_cfg['tag']}"
 
-        # Reuse an already-running (e.g. previous-run leftover) container
-        # if it is healthy, instead of restarting it.
+        # Reuse a healthy container only if a live ESQ process owns it; a leftover
+        # from a dead process has no reaper and is recreated below.
         try:
-            if client.is_container_running(name) and _is_healthy(health_url):
+            if (
+                client.is_container_running(name)
+                and _owned_by_live_process(client, name)
+                and _is_healthy(health_url)
+            ):
                 _base_url = f"http://127.0.0.1:{docker_cfg['ports']['api']}"
                 _register_cleanup()
                 return _base_url
@@ -178,9 +264,10 @@ def ensure_metrics_manager_running() -> Optional[str]:
             pass
 
         try:
-            client.run_container(
+            container = client.run_container(
                 name=name,
                 image=image,
+                labels=_owner_labels(),
                 environment=dict(docker_cfg.get("environment", {})),
                 volumes=volumes,
                 devices=list(docker_cfg.get("devices", [])),
@@ -197,6 +284,8 @@ def ensure_metrics_manager_running() -> Optional[str]:
         except Exception as exc:
             logger.warning("Failed to start Metrics Manager container '%s': %s", name, exc)
             return None
+
+        _spawn_reaper(container.id)
 
         health_cfg = docker_cfg.get("health", {})
         timeout_s = float(health_cfg.get("timeout_s", 60))

@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 import allure
+from esq.utils.process_utils import is_process_running
 from sysagent.utils.core import Metrics, Result, run_command
 from sysagent.utils.infrastructure import download_file
 
@@ -353,15 +354,6 @@ def read_vm_pid(vm_id: str) -> Optional[int]:
         return pid if pid > 0 else None
     except (IOError, OSError, ValueError):
         return None
-
-
-def is_process_running(pid: int) -> bool:
-    """Return True if a process with the given pid is alive."""
-    try:
-        os.kill(pid, 0)
-        return True
-    except (OSError, ProcessLookupError):
-        return False
 
 
 def start_qemu_vm(

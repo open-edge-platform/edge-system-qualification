@@ -26,12 +26,23 @@ Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform
 | `num_streams`, `num_data_points` | `1`, `1000` | Simulated streams and data points per stream |
 | `ingestion_interval`, `continuous_simulator_ingestion` | `1s`, `true` | Simulator pacing |
 | `scenario_matrix` | `[]` | Several scenarios, each with its own `test_id` and overrides, run in one test case |
-| `image_suffix`, `docker_registry` | `2026.2.0`, unset | Application image tag and registry |
+| `image_suffix` | `2026.2.0` | Application image tag |
+| `docker_registry` | unset | Registry prefix for the application images, as `host[:port][/path]`. The host must be on the [registry allow-list](#docker-registry-allow-list), otherwise the test fails. Unset pulls from Docker Hub. |
 | `mqtt_publisher_sampling_rate`, `mqtt_publisher_streams_per_container`, `mqtt_scale_publishers`, `scale_stream_containers` | `10`, `1`, `true`, `true` | How simulated streams are spread over containers |
 | `influx_*` | see code | Where and how throughput and latency are read from InfluxDB, for example `influx_min_collection_seconds` (`60`) and `influx_poll_timeout_seconds` (`180`) |
 | `services_ready_timeout_seconds`, `timeout` | `300`, `1200` | Time limits in seconds |
 | `ref_throughput`, `ref_latency`, `throughput_percent_delta_threshold` | unset, unset, `5.0` | Reference values. When `ref_throughput` is set, the measured throughput may be at most this many percent below it. |
 | `debug_preserve_environment` | `false` | Keep the stack after the test |
+
+### Docker Registry Allow-List
+
+A `docker_registry` override is accepted only if its host is on the allow-list. The default list is `docker.io`, `registry-1.docker.io`, `ghcr.io`, `quay.io`, `gcr.io`, and `mcr.microsoft.com`. To permit another registry, such as a private mirror, list it in the `CORE_ALLOWED_DOCKER_REGISTRIES` environment variable (comma-separated hosts, with an optional port):
+
+```bash
+CORE_ALLOWED_DOCKER_REGISTRIES=registry.internal:5000 esq run --profile profile.vertical.manufacturing.timeseries-wt --filter test_id=MFG-WTC-001
+```
+
+A rejected value fails the test with `Docker registry '<host>' is not on the allow-list`. The value must also be a lowercase `host[:port][/path]` without `.` or `..` path segments.
 
 ## Profiles
 

@@ -48,6 +48,7 @@ try:
         setup_allure,
         setup_dependency,
         setup_node,
+        sha256_of_file,
         verify_dependency_installation,
     )
 except ImportError:
@@ -80,6 +81,7 @@ __all__ = [
     "get_node_env_vars",
     # Setup dependency utilities
     "download_file",
+    "sha256_of_file",
     "extract_zip_file",
     "download_and_prepare_audio",
     "setup_allure",

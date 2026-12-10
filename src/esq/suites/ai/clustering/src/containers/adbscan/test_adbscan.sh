@@ -8,7 +8,13 @@ source "/opt/ros/${ROS_DISTRO}/setup.bash"
 
 # Prepare environment
 cd "/opt/ros/${ROS_DISTRO}/benchmarking" || exit
-curl -LsSf https://astral.sh/uv/install.sh | sh
+UV_VERSION="0.13.13"
+UV_INSTALLER_SHA256="6a1d7a83617dc91eaf8a991bc49a9995582d729805fb49eccc4706e9066c0f4d"
+UV_INSTALLER="$(mktemp)"
+curl -LsSf -o "${UV_INSTALLER}" "https://releases.astral.sh/github/uv/releases/download/${UV_VERSION}/uv-installer.sh" || exit 1
+echo "${UV_INSTALLER_SHA256}  ${UV_INSTALLER}" | sha256sum -c - || exit 1
+sh "${UV_INSTALLER}"
+rm -f "${UV_INSTALLER}"
 export PATH="$HOME/.local/bin:$PATH"
 
 NO_PROMPT=1 make adbscan-benchmark

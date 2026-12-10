@@ -43,6 +43,7 @@ Checks that the system can host KVM virtual machines, estimates how many VMs can
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `guest_image_url` | unset | Guest cloud image to download. Unset creates a blank qcow2 disk. |
+| `guest_image_sha256` | unset | Expected SHA-256 of the guest image. When unset, the digest is read from the `SHA256SUMS` file next to an HTTPS image. The test fails if neither is available. |
 | `firmware` | `seabios` | `seabios` or `ovmf` (UEFI, needs the `ovmf` package) |
 | `use_kvm` | `true` | Use KVM acceleration |
 | `vm_cpu_count`, `vm_memory_mb`, `vm_disk_mb` | `2`, `4096`, `16384` | VM CPUs, memory, and disk size |

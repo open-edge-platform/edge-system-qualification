@@ -114,6 +114,15 @@ def _download_with_progress(url: str, dest_path: Path):
                 pbar.update(len(chunk))
 
 
+def sha256_of_file(path: str | Path) -> str:
+    """Return the hex SHA-256 of a file, hashed in 1 MiB chunks so large files are never fully loaded."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _verify_checksum(file_path: Path, expected_checksum: str) -> bool:
     """
     Verify file checksum.
@@ -121,13 +130,7 @@ def _verify_checksum(file_path: Path, expected_checksum: str) -> bool:
     if not expected_checksum:
         return True
 
-    sha256_hash = hashlib.sha256()
-    with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(4096), b""):
-            sha256_hash.update(chunk)
-
-    actual_checksum = sha256_hash.hexdigest()
-    return actual_checksum == expected_checksum
+    return sha256_of_file(file_path) == expected_checksum
 
 
 def load_tool_config() -> dict[str, Any]:
@@ -492,10 +495,7 @@ def download_file(url: str, target_path: str, sha256sum: str = "") -> dict[str, 
         if not path.exists() or path.stat().st_size == 0:
             return False
         if checksum:
-            with open(path, "rb") as fp:
-                file_content = fp.read()
-                sha256_hash = hashlib.sha256(file_content).hexdigest()
-            return sha256_hash == checksum
+            return sha256_of_file(path) == checksum
         return True
 
     if file_exists and is_valid_file(dest_path, sha256sum):

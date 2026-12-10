@@ -15,6 +15,7 @@ from pathlib import Path
 
 from sysagent.utils.core import Metrics, Result
 from sysagent.utils.infrastructure import download_file
+from sysagent.utils.infrastructure.registry import validate_docker_registry
 from sysagent.utils.infrastructure.retry import DEFAULT_MAX_ATTEMPTS
 
 from esq.utils.services import (
@@ -397,7 +398,7 @@ def test_wind_turbine(
         "VISUALIZER_GRAFANA_PASSWORD": grafana_password,
         # Keep the runtime aligned with the verified OEP 2026.2 Docker Hub release by default.
         "IMAGE_SUFFIX": configs.get("image_suffix", "2026.2.0"),
-        "DOCKER_REGISTRY": configs.get("docker_registry", ""),
+        "DOCKER_REGISTRY": validate_docker_registry(configs.get("docker_registry", "")),
         "NUM_STREAMS": str(num_streams),
         # Keep publisher process single-stream by default; scale publishers
         # separately when higher total stream load is required.

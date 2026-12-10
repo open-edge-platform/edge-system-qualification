@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import tempfile
 import time
 import urllib.parse
@@ -31,9 +32,13 @@ from typing import Optional
 import allure
 from esq.utils.process_utils import is_process_running
 from sysagent.utils.core import Metrics, Result, run_command
-from sysagent.utils.infrastructure import download_file
+from sysagent.utils.infrastructure import download_file, sha256_of_file
 
 logger = logging.getLogger(__name__)
+
+# ssh host port -> serial log path, used to pin the guest host key printed by cloud-init.
+_SERIAL_LOGS_BY_SSH_PORT: dict[int, str] = {}
+_SSH_HOST_KEY_RE = re.compile(r"^(ssh-(?:ed25519|rsa)|ecdsa-sha2-nistp\d+) ([A-Za-z0-9+/=]+)(?: \S+)?\s*$", re.MULTILINE)
 
 
 def check_qemu_availability() -> tuple[bool, str, Optional[str]]:
@@ -73,8 +78,34 @@ def _safe_image_name_from_url(image_url: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name)
 
 
-def download_guest_image(image_url: str, output_dir: str) -> Optional[str]:
-    """Download a guest OS image and validate it exists and is non-empty."""
+def _lookup_published_sha256(image_url: str, file_name: str) -> Optional[str]:
+    """Look up the image digest in the SHA256SUMS file published next to the image (HTTPS only)."""
+    parsed = urllib.parse.urlparse(image_url)
+    if parsed.scheme != "https":
+        return None
+    sums_url = urllib.parse.urlunparse(parsed._replace(path=os.path.dirname(parsed.path) + "/SHA256SUMS", query=""))
+    sums_dir = tempfile.mkdtemp(prefix="esq-sha256sums-")
+    try:
+        sums_path = os.path.join(sums_dir, "SHA256SUMS")
+        download_file(url=sums_url, target_path=sums_path)
+        remote_name = os.path.basename(parsed.path)
+        with open(sums_path, "r", encoding="utf-8", errors="ignore") as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) == 2 and parts[1].lstrip("*") == remote_name and re.fullmatch(r"[0-9a-f]{64}", parts[0]):
+                    return parts[0]
+    except (RuntimeError, IOError, OSError) as exc:
+        logger.warning("Could not fetch SHA256SUMS for %s: %s", file_name, exc)
+    finally:
+        shutil.rmtree(sums_dir, ignore_errors=True)
+    return None
+
+
+def download_guest_image(image_url: str, output_dir: str, sha256: Optional[str] = None) -> Optional[str]:
+    """Download a guest OS image and verify it against *sha256* or the published SHA256SUMS.
+
+    Returns ``None`` when no digest is configured or published, so an unverified image is never booted.
+    """
     parsed_url = urllib.parse.urlparse(image_url)
     if parsed_url.scheme not in ("http", "https"):
         logger.error("Invalid URL scheme '%s'. Only http and https are allowed: %s", parsed_url.scheme, image_url)
@@ -83,13 +114,25 @@ def download_guest_image(image_url: str, output_dir: str) -> Optional[str]:
     local_name = _safe_image_name_from_url(image_url)
     image_path = os.path.join(output_dir, local_name)
 
+    expected_sha256 = (sha256 or "").strip().lower() or _lookup_published_sha256(image_url, local_name)
+    if not expected_sha256:
+        logger.error(
+            "No SHA-256 configured (guest_image_sha256) or published (SHA256SUMS) for guest image %s; "
+            "refusing to use an unverified image",
+            image_url,
+        )
+        return None
+
     if os.path.exists(image_path) and os.path.getsize(image_path) > 0:
-        logger.info("Using cached guest image: %s", image_path)
-        return image_path
+        if sha256_of_file(image_path) == expected_sha256:
+            logger.info("Using cached guest image: %s", image_path)
+            return image_path
+        logger.warning("Cached guest image failed the SHA-256 check; downloading again: %s", image_path)
+        os.remove(image_path)
 
     try:
         logger.info("Downloading guest image from: %s", image_url)
-        download_file(url=image_url, target_path=image_path)
+        download_file(url=image_url, target_path=image_path, sha256sum=expected_sha256)
         if os.path.exists(image_path) and os.path.getsize(image_path) > 0:
             logger.info("Downloaded guest image: %s", image_path)
             return image_path
@@ -100,10 +143,12 @@ def download_guest_image(image_url: str, output_dir: str) -> Optional[str]:
         return None
 
 
-def prepare_vm_image(output_dir: str, size_mb: int, guest_image_url: Optional[str]) -> Optional[str]:
+def prepare_vm_image(
+    output_dir: str, size_mb: int, guest_image_url: Optional[str], guest_image_sha256: Optional[str] = None
+) -> Optional[str]:
     """Prepare VM image from URL when provided, otherwise create a blank qcow2 image."""
     if guest_image_url:
-        return download_guest_image(guest_image_url, output_dir)
+        return download_guest_image(guest_image_url, output_dir, guest_image_sha256)
     return create_test_vm_image(output_dir, size_mb)
 
 
@@ -215,6 +260,78 @@ def wait_for_serial_prompt(serial_log_path: str, timeout: int = 180, start_posit
     return False, "Timed out waiting for readiness patterns in serial log"
 
 
+def _known_hosts_path(ssh_port: int) -> str:
+    """Return the per-VM known_hosts path inside a private (0o700, user-owned) directory."""
+    base_dir = os.path.join(tempfile.gettempdir(), f"esq-kvm-{os.getuid()}")
+    os.makedirs(base_dir, mode=0o700, exist_ok=True)
+    dir_stat = os.lstat(base_dir)
+    if not stat.S_ISDIR(dir_stat.st_mode) or dir_stat.st_uid != os.getuid() or dir_stat.st_mode & 0o077:
+        raise RuntimeError(f"Unsafe known_hosts directory: {base_dir}")
+    return os.path.join(base_dir, f"known_hosts_{ssh_port}")
+
+
+def reset_known_hosts(ssh_port: int) -> None:
+    """Remove any host key recorded for a previous VM on this forward port."""
+    try:
+        os.remove(_known_hosts_path(ssh_port))
+    except FileNotFoundError:
+        pass
+    except (OSError, RuntimeError) as exc:
+        logger.warning("Failed to reset known_hosts for port %s: %s", ssh_port, exc)
+
+
+def _pin_host_key_from_serial(ssh_port: int, known_hosts: str) -> None:
+    """Pin the guest host key that cloud-init printed on the serial console (trusted QEMU channel).
+
+    Replaces any entry already recorded by accept-new, so the serial console wins over a first-seen key.
+    """
+    serial_log = _SERIAL_LOGS_BY_SSH_PORT.get(ssh_port)
+    if not serial_log or not os.path.exists(serial_log):
+        return
+    try:
+        with open(serial_log, "r", encoding="utf-8", errors="ignore") as handle:
+            content = handle.read()
+    except OSError:
+        return
+    begin = content.find("-----BEGIN SSH HOST KEY KEYS-----")
+    end = content.find("-----END SSH HOST KEY KEYS-----", begin)
+    if begin < 0 or end < 0:
+        return
+    keys = _SSH_HOST_KEY_RE.findall(content[begin:end])
+    if not keys:
+        return
+    pinned = "".join(f"[127.0.0.1]:{ssh_port} {key_type} {key_data}\n" for key_type, key_data in keys)
+    try:
+        with open(known_hosts, "r", encoding="utf-8") as handle:
+            if handle.read() == pinned:
+                return
+    except OSError:
+        pass
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(known_hosts), prefix="known_hosts_tmp_")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(pinned)
+    os.replace(tmp_path, known_hosts)
+    logger.info("Pinned %d guest SSH host key(s) from the serial console for port %s", len(keys), ssh_port)
+
+
+def _ssh_security_options(ssh_port: int) -> list[str]:
+    """SSH options that verify the guest host key against a per-VM known_hosts file.
+
+    The key is pinned from the serial console when cloud-init prints it, replacing any key recorded
+    earlier; until then the first key seen is recorded (accept-new) and any later change is refused.
+    """
+    known_hosts = _known_hosts_path(ssh_port)
+    _pin_host_key_from_serial(ssh_port, known_hosts)
+    return [
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"UserKnownHostsFile={known_hosts}",
+        "-o",
+        "BatchMode=yes",
+    ]
+
+
 def wait_for_ssh_ready(ssh_user: str, ssh_key_path: str, ssh_port: int, timeout: int = 180) -> tuple[bool, str]:
     """Wait for guest SSH to become reachable and accept key auth."""
     deadline = time.time() + timeout
@@ -222,10 +339,7 @@ def wait_for_ssh_ready(ssh_user: str, ssh_key_path: str, ssh_port: int, timeout:
         result = run_command(
             [
                 "ssh",
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/dev/null",
+                *_ssh_security_options(ssh_port),
                 "-o",
                 "ConnectTimeout=5",
                 "-i",
@@ -270,10 +384,7 @@ def get_guest_os_release_via_ssh(ssh_user: str, ssh_key_path: str, ssh_port: int
     result = run_command(
         [
             "ssh",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
+            *_ssh_security_options(ssh_port),
             "-o",
             "ConnectTimeout=5",
             "-i",
@@ -419,6 +530,9 @@ def start_qemu_vm(
         qemu_args.extend(["-serial", f"file:{serial_log_path}"])
 
     if ssh_host_port:
+        reset_known_hosts(ssh_host_port)
+        if serial_log_path:
+            _SERIAL_LOGS_BY_SSH_PORT[ssh_host_port] = serial_log_path
         qemu_args.extend(
             [
                 "-netdev",
@@ -647,6 +761,7 @@ def run_qemu_vm_test(
     reboot_timeout: int = 120,
     vm_stop_timeout: int = 30,
     firmware: str = "seabios",
+    guest_image_sha256: Optional[str] = None,
 ) -> Result:
     """Execute the QEMU VM reboot test and return a populated ``Result``.
 
@@ -754,7 +869,7 @@ def run_qemu_vm_test(
         _image_prep_start = time.time()
 
         # Phase 1: prepare the guest disk (download cloud image or blank qcow2).
-        image_path = prepare_vm_image(str(images_dir), vm_disk_mb, guest_image_url)
+        image_path = prepare_vm_image(str(images_dir), vm_disk_mb, guest_image_url, guest_image_sha256)
         if not image_path:
             vm_result["errors"].append("Failed to create VM image")
             return
@@ -881,6 +996,8 @@ def run_qemu_vm_test(
         if vm_pid is not None:
             stop_qemu_vm(vm_pid, vm_id, timeout=vm_stop_timeout)
         cleanup_vm_resources(vm_id, image_path, remove_image=not bool(guest_image_url))
+        reset_known_hosts(guest_ssh_host_port)
+        _SERIAL_LOGS_BY_SSH_PORT.pop(guest_ssh_host_port, None)
         if os.path.exists(seed_iso_path):
             try:
                 os.remove(seed_iso_path)

@@ -24,6 +24,7 @@ get_stream_array_size() {
 }
 
 STREAM_GIT_URL=${1:-"https://github.com/jeffhammond/STREAM.git"}
+STREAM_GIT_COMMIT=${2:-"6703f7504a38a8da96b353cadafa64d3c2d7a2d3"}
 STREAM_ARRAY_SIZE=120000000
 
 echo "[INFO] STREAM Git URL: ${STREAM_GIT_URL}"
@@ -36,6 +37,12 @@ git clone "${STREAM_GIT_URL}" STREAM
 
 echo "[INFO] Entering STREAM directory..."
 cd STREAM
+
+echo "[INFO] Checking out pinned commit ${STREAM_GIT_COMMIT}..."
+if ! git checkout --detach "${STREAM_GIT_COMMIT}"; then
+    echo "[ERROR] Failed to check out STREAM commit ${STREAM_GIT_COMMIT}"
+    exit 1
+fi
 
 echo "[INFO] Compiling STREAM benchmark..."
 echo "[INFO] Compiler: gcc -O2 -fopenmp -DSTREAM_ARRAY_SIZE=${STREAM_ARRAY_SIZE} -o stream stream.c"

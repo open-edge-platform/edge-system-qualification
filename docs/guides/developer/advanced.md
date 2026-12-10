@@ -232,6 +232,7 @@ Framework-level settings use the `CORE_` prefix and apply to every run, not to a
 |---|---|---|
 | `CORE_NETWORK_TIMEOUT_SECONDS` | Per-host timeout of the network readiness check (default `10`) | Positive number of seconds, e.g. `10` or `2.5` |
 | `CORE_NETWORK_RETRY_ATTEMPTS` | Attempts per host in the network readiness check, and attempts per download for tool/dependency archives, files, Node.js, the PCI IDs database, the OVMS export script, test images, Hugging Face/ModelScope, Kaggle Hub and Ultralytics model downloads, Docker image pulls (`docker pull`, compose pulls and the Docker SDK) and the rustup installer download (default `10`). Timeouts are not retried, and Docker CLI pulls are only retried for transient network/registry errors | Positive integer; `1` disables retries |
+| `CORE_ALLOWED_DOCKER_REGISTRIES` | Extends the default allow-list of Docker registry hosts accepted for a profile's `docker_registry` override (default: `docker.io`, `registry-1.docker.io`, `ghcr.io`, `quay.io`, `gcr.io`, `mcr.microsoft.com`) | Comma-separated hosts with optional port, e.g. `registry.internal:5000,mirror.example.com` |
 
 !!! info "Invalid Values"
     A value outside the accepted values is logged once as a warning and ignored; the default is used.

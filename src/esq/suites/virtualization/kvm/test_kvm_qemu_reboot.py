@@ -77,6 +77,7 @@ def test_kvm_qemu_reboot(
     vm_cpu_count = int(configs.get("vm_cpu_count", 2))
     reboot_count = int(configs.get("reboot_count", 1))
     guest_image_url = configs.get("guest_image_url")
+    guest_image_sha256 = configs.get("guest_image_sha256")
     guest_ready_probe = configs.get("guest_ready_probe", "serial")
     guest_ssh_user = configs.get("guest_ssh_user", "ubuntu")
     guest_ssh_host_port = int(configs.get("guest_ssh_host_port", 2222))
@@ -197,6 +198,7 @@ def test_kvm_qemu_reboot(
             reboot_timeout=reboot_timeout,
             vm_stop_timeout=vm_stop_timeout,
             firmware=firmware,
+            guest_image_sha256=guest_image_sha256,
         )
 
     # Step 5: Execute the reboot scenario, surfacing interrupts/errors cleanly.

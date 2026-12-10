@@ -182,7 +182,7 @@ dependencies:
         install_method: "functional_check"
         validation:
           check_method: "docker_runtime_smoke"
-          image: "curlimages/curl:latest"
+          image: "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
           # A single fixed host is enough: this only checks whether a *container's*
           # own network path works at all. Full endpoint coverage (huggingface.co,
           # modelscope, etc.) is already handled by the network_connectivity check.
@@ -194,7 +194,7 @@ dependencies:
         install_method: "functional_check"
         validation:
           check_method: "docker_runtime_smoke"
-          image: "curlimages/curl:latest"
+          image: "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
           hosts: ["github.com"]
           timeout: 60
 

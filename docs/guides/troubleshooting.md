@@ -211,5 +211,39 @@ sudo bash -c "$(wget -qLO - https://raw.githubusercontent.com/open-edge-platform
 
 ---
 
+## 11. xpu-smi reports GPU "survivability mode" or "Device handle not found"
+
+GPU memory utilization is missing from telemetry, and the log shows
+`xpu-smi reports device 0 (...) as 'survivability mode'`, `xpu-smi cannot read device 0 (...)`, or
+`xpu-smi dump failed: ... Device handle not found ...`.
+
+**Possible causes:**
+
+- Outdated host GPU stack: an old `xpu-smi` (for example 2.0.1) with old Level Zero and compute-runtime packages can
+  report a working GPU, including the iGPU, as survivability mode.
+- `ZE_AFFINITY_MASK` or another `ZE_*` variable hides devices from `xpu-smi`.
+- A real firmware fault (rare): the GPU also fails to run workloads.
+
+**Solution:**
+
+1. Check the reported state: `xpu-smi discovery -j` (each `device_state` should be `normal`) and `xpu-smi --version`.
+2. Check for hidden devices: `env | grep -E '^ZE_|^ZES_'`. Unset them if present.
+3. Check the kernel log: `sudo dmesg | grep -iE 'xe |i915|survivab|wedged'`. Firmware or boot errors point to a real
+   fault: update the GPU firmware, then reset or reboot.
+4. Otherwise, update the GPU stack and reboot:
+
+    ```bash
+    sudo apt update && sudo apt upgrade
+    dpkg -l | grep -E 'libze|intel-opencl|xpu-smi'
+    sudo reboot
+    ```
+
+5. Run `xpu-smi discovery -j` again. The state should now be `normal`.
+
+!!! note
+    Tests still run without this metric. Only GPU memory utilization from `xpu-smi` is affected.
+
+---
+
 
 

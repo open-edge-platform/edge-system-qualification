@@ -48,11 +48,13 @@ docker:
   render_group_gid_fallback: 109
 
   privileged: false
-  pid_mode: null
-  # qmassa needs performance-monitoring access; retain Docker's default
-  # capability set and add only PERFMON for GPU/NPU telemetry.
+  # Host PID namespace + SYS_PTRACE let qmassa read other processes' DRM engine
+  # usage; without them gpu_engine_usage_* stays 0 while frequency still moves.
+  pid_mode: "host"
+  # Retain Docker's default capability set; PERFMON for GPU/NPU telemetry.
   cap_add:
     - "PERFMON"
+    - "SYS_PTRACE"
   security_opt:
     - "no-new-privileges:true"
 

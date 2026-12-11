@@ -141,7 +141,6 @@ def _flatten_gpu(
     for gpu_id in sorted(gpu_ids):
         utilization_pct = _gpu_utilization_percent(by_name, gpu_id)
         frequency_mhz = _gpu_frequency_mhz(by_name, gpu_id)
-        power_w = _gpu_power_w(by_name, gpu_id)
         device_group = gpu_groups.get(gpu_id)
         if device_group is None:
             logger.warning(
@@ -160,6 +159,8 @@ def _flatten_gpu(
         else:
             logger.warning("Unsupported Metrics Manager GPU category %r for id %s", device_group, gpu_id)
             continue
+
+        power_w = _gpu_power_w(by_name, gpu_id, is_dgpu=prefix != "igpu")
 
         if utilization_pct is not None:
             out[f"{prefix}_utilization"] = utilization_pct
@@ -201,7 +202,7 @@ def _gpu_frequency_mhz(by_name: Dict[str, List[Dict[str, Any]]], gpu_id: int) ->
     return None
 
 
-def _gpu_power_w(by_name: Dict[str, List[Dict[str, Any]]], gpu_id: int) -> float | None:
+def _gpu_power_w(by_name: Dict[str, List[Dict[str, Any]]], gpu_id: int, *, is_dgpu: bool) -> float | None:
     by_type: Dict[str, float] = {}
     for entry in by_name.get(_GPU_POWER_NAME, []):
         tags = entry.get("tags") or {}
@@ -211,5 +212,9 @@ def _gpu_power_w(by_name: Dict[str, List[Dict[str, Any]]], gpu_id: int) -> float
         if value is None:
             continue
         by_type[str(tags.get("type"))] = value
-    # Prefer the GPU-domain reading; fall back to package-domain.
-    return by_type.get("gpu_cur_power", by_type.get("pkg_cur_power"))
+    gpu_power = by_type.get("gpu_cur_power")
+    pkg_power = by_type.get("pkg_cur_power")
+    # For an iGPU the package domain is the CPU package, so only dGPUs may fall back to it.
+    if gpu_power or not is_dgpu:
+        return gpu_power
+    return pkg_power if pkg_power is not None else gpu_power

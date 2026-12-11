@@ -13,7 +13,7 @@ Type 1 is a [generic suite](../guides/developer/integration-types.md#type-1-gene
 | AI | [DL Streamer](ai/dlstreamer.md) | Concurrent video streams of a DL Streamer pipeline | Type 1 | `streams_max` |
 |  | [VLM Prompt](ai/vlm-prompt.md) | VLM token throughput and stream density with prompts and images | Type 1 | `output_token_throughput`, `streams_max` |
 |  | [Text Generation](ai/text-generation.md) | LLM serving throughput on OpenVINO Model Server | Type 1 | `throughput` |
-|  | [Chat Q&A Core](ai/chatqna-core.md) | RAG chat application query latency | Type 2 | `p95_query_latency_ms` |
+|  | [Chat Q&A Core](ai/chatqna-core.md) | RAG chat application streaming latency | Type 2 | `p95_ttft_ms` |
 |  | [OpenVINO Benchmark](ai/ov-benchmark.md) | Raw model inference throughput | Type 1 | `throughput` |
 |  | [Video Analytics](ai/video-analytics.md) | Streams of built-in light, medium, and heavy pipelines | Type 1 | `max_streams` |
 |  | [FunASR](ai/funasr.md) | Speech recognition model inference throughput | Type 1 | `throughput` |

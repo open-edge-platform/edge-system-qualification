@@ -16,15 +16,19 @@ CSV_COLUMNS = [
     "backend_runtime",
     "compute_device",
     "model_config",
+    "model_id",
     "corpus_id",
     "prompt_set_id",
     "service_startup_seconds",
     "document_ingestion_seconds",
     "p50_query_latency_ms",
     "p95_query_latency_ms",
-    "ttft_ms",
+    "p50_ttft_ms",
+    "p95_ttft_ms",
+    "p50_ttl_latency_ms",
+    "p95_ttl_latency_ms",
+    "output_tokens_per_second",
     "query_success_rate",
-    "ref_platform",
     "ref_p50_query_latency_ms",
     "ref_p95_query_latency_ms",
     "ref_ttft_ms",
@@ -37,10 +41,14 @@ PRESENTATION_CSV_COLUMNS = [
     "display_name",
     "backend_runtime",
     "compute_device",
+    "model_id",
     "p50_query_latency_ms",
     "p95_query_latency_ms",
-    "ttft_ms",
-    "ref_platform",
+    "p50_ttft_ms",
+    "p95_ttft_ms",
+    "p50_ttl_latency_ms",
+    "p95_ttl_latency_ms",
+    "output_tokens_per_second",
     "status",
 ]
 
@@ -63,6 +71,8 @@ def ensure_chatqna_report_paths(base_dir: str, consolidated: bool = False) -> Di
         "p50_plot_path": str(report_dir / f"{prefix}_p50_latency.png"),
         "p95_plot_path": str(report_dir / f"{prefix}_p95_latency.png"),
         "ttft_plot_path": str(report_dir / f"{prefix}_ttft.png"),
+        "p95_ttft_plot_path": str(report_dir / f"{prefix}_p95_ttft.png"),
+        "tokens_per_second_plot_path": str(report_dir / f"{prefix}_tokens_per_second.png"),
         "combined_plot_path": str(report_dir / f"{prefix}_combined_latency.png"),
     }
 
@@ -194,6 +204,8 @@ def generate_performance_graphs(
     p50_plot_path: str,
     p95_plot_path: str,
     ttft_plot_path: str,
+    p95_ttft_plot_path: str,
+    tokens_per_second_plot_path: str,
 ) -> List[str]:
     """Generate bar/line charts from all rows in *csv_path*."""
     import math
@@ -215,18 +227,42 @@ def generate_performance_graphs(
         return []
 
     labels = [row.get("display_name", row.get("test_id", f"run-{i + 1}")) for i, row in enumerate(rows)]
-    p50_values = [_parse_metric_value(row.get("p50_query_latency_ms", "-1")) for row in rows]
-    p95_values = [_parse_metric_value(row.get("p95_query_latency_ms", "-1")) for row in rows]
-    ttft_values = [_parse_metric_value(row.get("ttft_ms", "-1")) for row in rows]
+    p50_values = [
+        _parse_metric_value(row.get("p50_ttl_latency_ms", row.get("p50_query_latency_ms", "-1")))
+        for row in rows
+    ]
+    p95_values = [
+        _parse_metric_value(row.get("p95_ttl_latency_ms", row.get("p95_query_latency_ms", "-1")))
+        for row in rows
+    ]
+    ttft_values = [_parse_metric_value(row.get("p50_ttft_ms", "-1")) for row in rows]
+    p95_ttft_values = [_parse_metric_value(row.get("p95_ttft_ms", "-1")) for row in rows]
+    tokens_per_second_values = [_parse_metric_value(row.get("output_tokens_per_second", "-1")) for row in rows]
 
     generated_files: List[str] = []
 
-    if _bar_chart(p50_plot_path, labels, p50_values, "Chat Q&A Core - P50 Query Latency", "Latency (ms)"):
+    if _bar_chart(p50_plot_path, labels, p50_values, "Chat Q&A Core - P50 Time-to-Last-Token", "TTLT (ms)"):
         generated_files.append(p50_plot_path)
-    if _bar_chart(p95_plot_path, labels, p95_values, "Chat Q&A Core - P95 Query Latency", "Latency (ms)"):
+    if _bar_chart(p95_plot_path, labels, p95_values, "Chat Q&A Core - P95 Time-to-Last-Token", "TTLT P95 (ms)"):
         generated_files.append(p95_plot_path)
     if _bar_chart(ttft_plot_path, labels, ttft_values, "Chat Q&A Core - Time-to-First-Token (TTFT)", "TTFT (ms)"):
         generated_files.append(ttft_plot_path)
+    if _bar_chart(
+        p95_ttft_plot_path,
+        labels,
+        p95_ttft_values,
+        "Chat Q&A Core - P95 Time-to-First-Token",
+        "TTFT P95 (ms)",
+    ):
+        generated_files.append(p95_ttft_plot_path)
+    if _bar_chart(
+        tokens_per_second_plot_path,
+        labels,
+        tokens_per_second_values,
+        "Chat Q&A Core - Output Generation Rate",
+        "Output tokens/sec",
+    ):
+        generated_files.append(tokens_per_second_plot_path)
 
     # --- Combined multi-metric line graph across all runs ---
     combined_plot_path = str(Path(p50_plot_path).parent / "chatqna_core_combined_latency.png")
@@ -244,8 +280,8 @@ def generate_performance_graphs(
         fig, ax = plt.subplots(figsize=(max(10, len(labels) * 2), 5))
 
         metric_series = [
-            (p50_values, "#0071C5", "P50 Latency"),
-            (p95_values, "#FF6B35", "P95 Latency"),
+            (p50_values, "#0071C5", "P50 TTLT"),
+            (p95_values, "#FF6B35", "P95 TTLT"),
             (ttft_values, "#6DC066", "TTFT"),
         ]
 

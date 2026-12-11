@@ -249,6 +249,11 @@ def _read_prompt_lines(prompt_file: str, prompt_limit: int) -> List[str]:
     return prompts[:limit]
 
 
+def _expand_prompts(prompts: List[str], iterations: int) -> List[str]:
+    repeat_count = max(1, int(iterations))
+    return [prompt for _ in range(repeat_count) for prompt in prompts]
+
+
 def _list_corpus_documents(corpus_dir: str) -> List[Path]:
     corpus_root = Path(corpus_dir).expanduser().resolve()
     documents = [
@@ -353,13 +358,49 @@ def _run_non_stream_query(api_base_url: str, prompt: str, timeout_seconds: int) 
     raise RuntimeError(f"All chat payload candidates failed at {chat_url}. Errors: {' | '.join(errors_seen[:5])}")
 
 
-def _measure_ttft(api_base_url: str, prompt: str, timeout_seconds: int) -> float:
-    """Measure time-to-first-token via streaming chat. Returns -1.0 on failure."""
+def _extract_stream_text(chunk: bytes) -> str:
+    """Extract answer text from a streaming response chunk."""
+    text = chunk.decode("utf-8", errors="replace").strip()
+    if not text or text == "data: [DONE]":
+        return ""
+
+    if text.startswith("data:"):
+        text = text[5:].strip()
+    if not text:
+        return ""
+
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+    if not isinstance(payload, dict):
+        return str(payload)
+
+    direct_text = _extract_answer_text(payload)
+    if direct_text:
+        return direct_text
+
+    choices = payload.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        delta = choices[0].get("delta")
+        if isinstance(delta, dict):
+            content = delta.get("content") or delta.get("text")
+            if isinstance(content, str):
+                return content
+
+    return ""
+
+
+def _run_stream_query(api_base_url: str, prompt: str, timeout_seconds: int) -> Tuple[float, float, str]:
+    """Measure TTFT and time-to-last-token from one fully consumed stream."""
     chat_url = f"{api_base_url.rstrip('/')}/chat"
     errors_seen: List[str] = []
 
     for payload in _chat_payload_candidates(prompt, stream=True):
         start_time = time.perf_counter()
+        first_chunk_time = None
+        response_parts: List[str] = []
         chat_request = _build_json_request(
             url=chat_url,
             payload=payload,
@@ -370,34 +411,40 @@ def _measure_ttft(api_base_url: str, prompt: str, timeout_seconds: int) -> float
                 while True:
                     chunk = response.readline()
                     if not chunk:
-                        logger.warning(
-                            "TTFT: streaming response ended before first token for payload=%s at %s",
-                            payload,
-                            chat_url,
-                        )
                         break
-                    if chunk.strip():
-                        return (time.perf_counter() - start_time) * 1000.0
+                    chunk_text = _extract_stream_text(chunk)
+                    if chunk_text:
+                        if first_chunk_time is None:
+                            first_chunk_time = time.perf_counter()
+                        response_parts.append(chunk_text)
+
+                if first_chunk_time is not None:
+                    end_time = time.perf_counter()
+                    return (
+                        (first_chunk_time - start_time) * 1000.0,
+                        (end_time - start_time) * 1000.0,
+                        "".join(response_parts),
+                    )
         except error.HTTPError as exc:
             body = _read_http_error_body(exc)
             errors_seen.append(f"payload={payload} -> HTTP {exc.code}: {body[:240]}")
             if exc.code != 422:
-                logger.warning("TTFT measurement failed at %s: HTTP %s", chat_url, exc.code)
-                return -1.0
-        except Exception as ttft_error:
-            errors_seen.append(f"payload={payload} -> {type(ttft_error).__name__}: {ttft_error}")
+                raise
+        except Exception as stream_error:
+            errors_seen.append(f"payload={payload} -> {type(stream_error).__name__}: {stream_error}")
 
     logger.warning(
-        "TTFT measurement failed for all payload candidates at %s. Errors: %s",
+        "Streaming query failed for all payload candidates at %s. Errors: %s",
         chat_url,
         " | ".join(errors_seen[:5]),
     )
-    return -1.0
+    raise RuntimeError(f"All streaming chat payload candidates failed at {chat_url}.")
 
 
 def run_chatqna_benchmark(configs: Dict[str, object], api_base_url: str) -> Dict[str, object]:
     request_timeout_seconds = _as_int(configs.get("request_timeout_seconds", 180), default=180)
     prompt_limit = _as_int(configs.get("prompt_limit", 5), default=5)
+    iterations = max(1, _as_int(configs.get("iterations", 1), default=1))
     corpus_dir = str(configs.get("corpus_dir", "")).strip()
     prompt_file = str(configs.get("prompt_file", "")).strip()
     keep_documents_after_run = bool(configs.get("keep_documents_after_run", False))
@@ -416,24 +463,28 @@ def run_chatqna_benchmark(configs: Dict[str, object], api_base_url: str) -> Dict
     if warmup_query:
         _run_non_stream_query(api_base_url, warmup_query, timeout_seconds=request_timeout_seconds)
 
-    latencies_ms: List[float] = []
+    completion_latencies_ms: List[float] = []
+    ttft_values_ms: List[float] = []
+    ttlt_values_ms: List[float] = []
     successful_queries = 0
     failed_queries = 0
     output_token_counts: List[int] = []
     answers: List[str] = []
 
-    for prompt in prompts:
+    for prompt in _expand_prompts(prompts, iterations):
         try:
-            latency_ms, answer_text = _run_non_stream_query(
+            ttft_ms, ttlt_ms, answer_text = _run_stream_query(
                 api_base_url,
                 prompt,
                 timeout_seconds=request_timeout_seconds,
             )
-            latencies_ms.append(latency_ms)
+            completion_latencies_ms.append(ttlt_ms)
+            ttft_values_ms.append(ttft_ms)
+            ttlt_values_ms.append(ttlt_ms)
             successful_queries += 1
             answers.append(answer_text)
 
-            output_tokens, tps = extract_query_metrics(latency_ms, answer_text)
+            output_tokens, _tokens_per_second = extract_query_metrics(ttlt_ms, answer_text)
             output_token_counts.append(output_tokens)
         except Exception as query_error:
             failed_queries += 1
@@ -444,10 +495,6 @@ def run_chatqna_benchmark(configs: Dict[str, object], api_base_url: str) -> Dict
                 query_error,
             )
 
-    # Measure TTFT after non-streaming queries so transient streaming errors do not
-    # interfere with primary latency collection.
-    ttft_ms = _measure_ttft(api_base_url, prompts[0], timeout_seconds=request_timeout_seconds)
-
     if not keep_documents_after_run:
         _delete_documents(api_base_url, timeout_seconds=request_timeout_seconds)
 
@@ -455,7 +502,7 @@ def run_chatqna_benchmark(configs: Dict[str, object], api_base_url: str) -> Dict
     query_success_rate = float(successful_queries) / float(total_queries) if total_queries else 0.0
 
     # Calculate throughput using accurate token counts
-    total_latency_sec = sum(latencies_ms) / 1000.0 if latencies_ms else 0.0
+    total_latency_sec = sum(completion_latencies_ms) / 1000.0 if completion_latencies_ms else 0.0
     total_output_tokens = sum(output_token_counts)
     estimated_tokens_per_second = total_output_tokens / total_latency_sec if total_latency_sec > 0 else -1.0
 
@@ -463,15 +510,22 @@ def run_chatqna_benchmark(configs: Dict[str, object], api_base_url: str) -> Dict
         "corpus_document_count": len(documents),
         "ingested_documents": ingested_documents,
         "prompt_count": len(prompts),
+        "iterations": iterations,
+        "query_count": total_queries,
         "successful_queries": successful_queries,
         "failed_queries": failed_queries,
         "query_success_rate": query_success_rate,
         "document_ingestion_seconds": ingestion_seconds,
-        "ttft_ms": ttft_ms,
-        "p50_query_latency_ms": percentile(latencies_ms, 50.0),
-        "p95_query_latency_ms": percentile(latencies_ms, 95.0),
+        "p50_ttft_ms": percentile(ttft_values_ms, 50.0),
+        "p95_ttft_ms": percentile(ttft_values_ms, 95.0),
+        "p50_ttl_latency_ms": percentile(ttlt_values_ms, 50.0),
+        "p95_ttl_latency_ms": percentile(ttlt_values_ms, 95.0),
+        "p50_query_latency_ms": percentile(completion_latencies_ms, 50.0),
+        "p95_query_latency_ms": percentile(completion_latencies_ms, 95.0),
         "estimated_output_tokens_per_second": estimated_tokens_per_second,
         "answers": answers,
-        "latencies_ms": latencies_ms,
+        "latencies_ms": completion_latencies_ms,
+        "ttft_values_ms": ttft_values_ms,
+        "ttlt_values_ms": ttlt_values_ms,
         "output_token_counts": output_token_counts,
     }

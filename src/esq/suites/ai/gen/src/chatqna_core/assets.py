@@ -87,6 +87,17 @@ def _resolve_existing_file(path_value: str, description: str) -> Path:
     return resolved_path
 
 
+def _read_model_id(model_config_path: Path) -> str:
+    try:
+        model_config = yaml.safe_load(model_config_path.read_text(encoding="utf-8")) or {}
+        model_settings = model_config.get("model_settings", {})
+        if isinstance(model_settings, dict):
+            return str(model_settings.get("LLM_MODEL_ID", "")).strip()
+    except (OSError, yaml.YAMLError) as exc:
+        logger.warning("Failed to read model ID from %s: %s", model_config_path, exc)
+    return ""
+
+
 def _resolve_existing_directory(path_value: str, description: str) -> Path:
     resolved_path = Path(path_value).expanduser().resolve()
     if not resolved_path.is_dir():
@@ -247,6 +258,7 @@ def resolve_runtime_paths(configs: Dict[str, object], suite_assets_root: str) ->
         "reference_root": str(reference_root),
         "compose_file": str(compose_path),
         "model_config_path": str(model_config_path),
+        "model_id": _read_model_id(model_config_path),
         "model_cache_path": str(model_cache_path),
         "corpus_dir": str(corpus_dir),
         "prompt_file": str(prompt_file),

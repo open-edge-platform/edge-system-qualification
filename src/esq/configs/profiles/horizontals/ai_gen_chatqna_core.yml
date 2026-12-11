@@ -60,6 +60,7 @@ params:
   corpus_dir: ""
   prompt_file: ""
   prompt_limit: 5
+  iterations: 5
   keep_documents_after_run: false
   ref_p50_query_latency_ms: -1.0
   ref_p95_query_latency_ms: -1.0
@@ -83,12 +84,12 @@ suites:
           test_chatqna_core:
             params:
               - test_id: "GEN-CHAT-CONS-001"
-                display_name: "Chat Q&A Core - Consolidated Functional Flow"
+                display_name: "Chat Q&A Core - Consolidated Functional Flow (OpenVINO: microsoft/Phi-3.5-mini-instruct; Ollama: phi3.5)"
                 scenario_matrix:
                   - test_id: "GEN-CHAT-001"
-                    display_name: "Chat Q&A Core - OpenVINO CPU"
+                    display_name: "Chat Q&A Core - OpenVINO CPU (microsoft/Phi-3.5-mini-instruct)"
                   - test_id: "GEN-CHAT-002"
-                    display_name: "Chat Q&A Core - OpenVINO GPU"
+                    display_name: "Chat Q&A Core - OpenVINO GPU (microsoft/Phi-3.5-mini-instruct)"
                     compose_profile: "OPENVINO-GPU"
                     backend_service: "chatqna-core-ov-gpu"
                     compute_device: "gpu"
@@ -96,7 +97,7 @@ suites:
                     requirements:
                       igpu_required: true
                   - test_id: "GEN-CHAT-003"
-                    display_name: "Chat Q&A Core - Ollama CPU"
+                    display_name: "Chat Q&A Core - Ollama CPU (phi3.5)"
                     backend_runtime: "ollama"
                     compose_profile: "OLLAMA"
                     backend_service: "chatqna-core-ollama"
@@ -104,20 +105,21 @@ suites:
                     startup_timeout_seconds: 1800
                     timeout: 2700
                   - test_id: "GEN-CHAT-004"
-                    display_name: "Chat Q&A Core - Ollama CPU (5 prompts)"
+                    display_name: "Chat Q&A Core - Ollama CPU (phi3.5, 5 prompts)"
                     backend_runtime: "ollama"
                     compose_profile: "OLLAMA"
                     backend_service: "chatqna-core-ollama"
                     backend_tag: "core_ollama_2026.2.0"
                     startup_timeout_seconds: 1800
                     timeout: 2700
+                    iterations: 1
                     prompt_file: "src/esq/suites/ai/gen/src/chatqna_core/prompts/chatqna_multi_prompts_5.txt"
 
               - test_id: "GEN-CHAT-001"
-                display_name: "Chat Q&A Core - OpenVINO CPU"
+                display_name: "Chat Q&A Core - OpenVINO CPU (microsoft/Phi-3.5-mini-instruct)"
 
               - test_id: "GEN-CHAT-002"
-                display_name: "Chat Q&A Core - OpenVINO GPU"
+                display_name: "Chat Q&A Core - OpenVINO GPU (microsoft/Phi-3.5-mini-instruct)"
                 compose_profile: "OPENVINO-GPU"
                 backend_service: "chatqna-core-ov-gpu"
                 compute_device: "gpu"
@@ -126,7 +128,7 @@ suites:
                   igpu_required: true
 
               - test_id: "GEN-CHAT-003"
-                display_name: "Chat Q&A Core - Ollama CPU"
+                display_name: "Chat Q&A Core - Ollama CPU (phi3.5)"
                 backend_runtime: "ollama"
                 compose_profile: "OLLAMA"
                 backend_service: "chatqna-core-ollama"
@@ -135,11 +137,12 @@ suites:
                 timeout: 2700
 
               - test_id: "GEN-CHAT-004"
-                display_name: "Chat Q&A Core - Ollama CPU (5 prompts)"
+                display_name: "Chat Q&A Core - Ollama CPU (phi3.5, 5 prompts)"
                 backend_runtime: "ollama"
                 compose_profile: "OLLAMA"
                 backend_service: "chatqna-core-ollama"
                 backend_tag: "core_ollama_2026.2.0"
                 startup_timeout_seconds: 1800
                 timeout: 2700
+                iterations: 1
                 prompt_file: "src/esq/suites/ai/gen/src/chatqna_core/prompts/chatqna_multi_prompts_5.txt"

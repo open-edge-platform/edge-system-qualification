@@ -77,7 +77,10 @@ def _pick_best_scenario(scenario_results: list) -> dict:
         status = 1 if _as_bool(entry.get("status", False), default=False) else 0
         success_rate = _as_float(entry.get("query_success_rate", 0.0), default=0.0)
         tokens_per_second = _as_float(entry.get("estimated_output_tokens_per_second", -1.0), default=-1.0)
-        p95_latency = _as_float(entry.get("p95_query_latency_ms", -1.0), default=-1.0)
+        p95_latency = _as_float(
+            entry.get("p95_ttl_latency_ms", entry.get("p95_query_latency_ms", -1.0)),
+            default=-1.0,
+        )
         latency_score = -p95_latency if p95_latency >= 0.0 else float("-inf")
         return (status, success_rate, tokens_per_second, latency_score)
 
@@ -116,6 +119,7 @@ def test_chatqna_core(
     configs["corpus_dir"] = resolved_paths["corpus_dir"]
     configs["prompt_file"] = resolved_paths["prompt_file"]
     configs["model_config_path"] = resolved_paths["model_config_path"]
+    configs["model_id"] = resolved_paths["model_id"]
     configs["compose_file"] = resolved_paths["compose_file"]
 
     validate_system_requirements_from_configs(configs)
@@ -199,6 +203,7 @@ def test_chatqna_core(
                 case_configs["corpus_dir"] = case_resolved_paths["corpus_dir"]
                 case_configs["prompt_file"] = case_resolved_paths["prompt_file"]
                 case_configs["model_config_path"] = case_resolved_paths["model_config_path"]
+                case_configs["model_id"] = case_resolved_paths["model_id"]
                 case_configs["compose_file"] = case_resolved_paths["compose_file"]
 
                 case_runtime_env = build_runtime_env(configs=case_configs, resolved_paths=case_resolved_paths)
@@ -315,6 +320,8 @@ def test_chatqna_core(
                         "status": final_status,
                         "backend_runtime": str(case_configs.get("backend_runtime", "openvino")),
                         "compute_device": str(case_configs.get("compute_device", "cpu")),
+                        "model_config_path": case_resolved_paths["model_config_path"],
+                        "model_id": case_resolved_paths["model_id"],
                         "service_startup_seconds": _round_metric(service_startup_seconds),
                         "document_ingestion_seconds": _round_metric(
                             benchmark_results.get("document_ingestion_seconds", -1.0),
@@ -328,7 +335,20 @@ def test_chatqna_core(
                             benchmark_results.get("p95_query_latency_ms", -1.0),
                             default=-1.0,
                         ),
-                        "ttft_ms": _round_metric(benchmark_results.get("ttft_ms", -1.0), default=-1.0),
+                        "p50_ttft_ms": _round_metric(benchmark_results.get("p50_ttft_ms", -1.0), default=-1.0),
+                        "p95_ttft_ms": _round_metric(benchmark_results.get("p95_ttft_ms", -1.0), default=-1.0),
+                        "p50_ttl_latency_ms": _round_metric(
+                            benchmark_results.get("p50_ttl_latency_ms", -1.0),
+                            default=-1.0,
+                        ),
+                        "p95_ttl_latency_ms": _round_metric(
+                            benchmark_results.get("p95_ttl_latency_ms", -1.0),
+                            default=-1.0,
+                        ),
+                        "output_tokens_per_second": _round_metric(
+                            benchmark_results.get("estimated_output_tokens_per_second", -1.0),
+                            default=-1.0,
+                        ),
                         "query_success_rate": _round_metric(
                             benchmark_results.get("query_success_rate", 0.0),
                             default=0.0,
@@ -337,6 +357,8 @@ def test_chatqna_core(
                         "failed_queries": failed_queries,
                         "corpus_document_count": _as_int(benchmark_results.get("corpus_document_count", 0), default=0),
                         "prompt_count": _as_int(benchmark_results.get("prompt_count", 0), default=0),
+                        "iterations": _as_int(benchmark_results.get("iterations", 1), default=1),
+                        "query_count": _as_int(benchmark_results.get("query_count", 0), default=0),
                         "ref_p50_query_latency_ms": _round_metric(
                             case_configs.get("ref_p50_query_latency_ms", -1.0),
                             default=-1.0,
@@ -392,16 +414,24 @@ def test_chatqna_core(
                                 "error": str(scenario_error),
                                 "backend_runtime": str(case_configs.get("backend_runtime", "openvino")),
                                 "compute_device": str(case_configs.get("compute_device", "cpu")),
+                                "model_config_path": case_resolved_paths["model_config_path"],
+                                "model_id": case_resolved_paths["model_id"],
                                 "service_startup_seconds": -1.0,
                                 "document_ingestion_seconds": -1.0,
                                 "p50_query_latency_ms": -1.0,
                                 "p95_query_latency_ms": -1.0,
-                                "ttft_ms": -1.0,
+                                "p50_ttft_ms": -1.0,
+                                "p95_ttft_ms": -1.0,
+                                "p50_ttl_latency_ms": -1.0,
+                                "p95_ttl_latency_ms": -1.0,
+                                "output_tokens_per_second": -1.0,
                                 "query_success_rate": 0.0,
                                 "successful_queries": 0,
                                 "failed_queries": 0,
                                 "corpus_document_count": 0,
                                 "prompt_count": 0,
+                                "iterations": _as_int(case_configs.get("iterations", 1), default=1),
+                                "query_count": 0,
                                 "ref_p50_query_latency_ms": case_configs.get("ref_p50_query_latency_ms", -1.0),
                                 "ref_p95_query_latency_ms": case_configs.get("ref_p95_query_latency_ms", -1.0),
                                 "ref_ttft_ms": case_configs.get("ref_ttft_ms", -1.0),
@@ -420,6 +450,7 @@ def test_chatqna_core(
                         "Scenario Count": len(scenario_results),
                         "Compose File": best_scenario.get("compose_file", resolved_paths["compose_file"]),
                         "Model Config": best_scenario.get("model_config_path", resolved_paths["model_config_path"]),
+                        "Model ID": best_scenario.get("model_id", resolved_paths["model_id"]),
                         "Corpus Dir": best_scenario.get("corpus_dir", resolved_paths["corpus_dir"]),
                         "Prompt File": best_scenario.get("prompt_file", resolved_paths["prompt_file"]),
                     },
@@ -439,11 +470,27 @@ def test_chatqna_core(
                         "p95_query_latency_ms": Metrics(
                             unit="ms",
                             value=_as_float(best_scenario.get("p95_query_latency_ms", -1.0), default=-1.0),
+                        ),
+                        "p50_ttft_ms": Metrics(
+                            unit="ms",
+                            value=_as_float(best_scenario.get("p50_ttft_ms", -1.0), default=-1.0),
+                        ),
+                        "p95_ttft_ms": Metrics(
+                            unit="ms",
+                            value=_as_float(best_scenario.get("p95_ttft_ms", -1.0), default=-1.0),
                             is_key_metric=True,
                         ),
-                        "ttft_ms": Metrics(
+                        "p50_ttl_latency_ms": Metrics(
                             unit="ms",
-                            value=_as_float(best_scenario.get("ttft_ms", -1.0), default=-1.0),
+                            value=_as_float(best_scenario.get("p50_ttl_latency_ms", -1.0), default=-1.0),
+                        ),
+                        "p95_ttl_latency_ms": Metrics(
+                            unit="ms",
+                            value=_as_float(best_scenario.get("p95_ttl_latency_ms", -1.0), default=-1.0),
+                        ),
+                        "output_tokens_per_second": Metrics(
+                            unit="tokens/sec",
+                            value=_as_float(best_scenario.get("output_tokens_per_second", -1.0), default=-1.0),
                         ),
                         "query_success_rate": Metrics(
                             unit="ratio",
@@ -456,8 +503,11 @@ def test_chatqna_core(
                         "consolidated_scenario_count": len(scenario_results),
                         "backend_runtime": best_scenario.get("backend_runtime", configs.get("backend_runtime", "")),
                         "compute_device": best_scenario.get("compute_device", configs.get("compute_device", "")),
+                        "model_id": best_scenario.get("model_id", resolved_paths["model_id"]),
                         "successful_queries": _as_int(best_scenario.get("successful_queries", 0), default=0),
                         "failed_queries": _as_int(best_scenario.get("failed_queries", 0), default=0),
+                        "iterations": _as_int(best_scenario.get("iterations", 1), default=1),
+                        "query_count": _as_int(best_scenario.get("query_count", 0), default=0),
                     },
                 )
 
@@ -468,6 +518,7 @@ def test_chatqna_core(
                     "Display Name": test_display_name,
                     "Backend Runtime": single_scenario.get("backend_runtime", "openvino"),
                     "Compute Device": single_scenario.get("compute_device", "cpu"),
+                    "Model ID": single_scenario.get("model_id", resolved_paths["model_id"]),
                     "Include UI": include_ui,
                     "Compose File": single_scenario.get("compose_file", resolved_paths["compose_file"]),
                     "Model Config": single_scenario.get("model_config_path", resolved_paths["model_config_path"]),
@@ -490,11 +541,27 @@ def test_chatqna_core(
                     "p95_query_latency_ms": Metrics(
                         unit="ms",
                         value=_as_float(single_scenario.get("p95_query_latency_ms", -1.0), default=-1.0),
+                    ),
+                    "p50_ttft_ms": Metrics(
+                        unit="ms",
+                        value=_as_float(single_scenario.get("p50_ttft_ms", -1.0), default=-1.0),
+                    ),
+                    "p95_ttft_ms": Metrics(
+                        unit="ms",
+                        value=_as_float(single_scenario.get("p95_ttft_ms", -1.0), default=-1.0),
                         is_key_metric=True,
                     ),
-                    "ttft_ms": Metrics(
+                    "p50_ttl_latency_ms": Metrics(
                         unit="ms",
-                        value=_as_float(single_scenario.get("ttft_ms", -1.0), default=-1.0),
+                        value=_as_float(single_scenario.get("p50_ttl_latency_ms", -1.0), default=-1.0),
+                    ),
+                    "p95_ttl_latency_ms": Metrics(
+                        unit="ms",
+                        value=_as_float(single_scenario.get("p95_ttl_latency_ms", -1.0), default=-1.0),
+                    ),
+                    "output_tokens_per_second": Metrics(
+                        unit="tokens/sec",
+                        value=_as_float(single_scenario.get("output_tokens_per_second", -1.0), default=-1.0),
                     ),
                     "query_success_rate": Metrics(
                         unit="ratio",
@@ -505,8 +572,11 @@ def test_chatqna_core(
                     "status": _as_bool(single_scenario.get("status", False), default=False),
                     "backend_runtime": single_scenario.get("backend_runtime", configs.get("backend_runtime", "")),
                     "compute_device": single_scenario.get("compute_device", configs.get("compute_device", "")),
+                    "model_id": single_scenario.get("model_id", resolved_paths["model_id"]),
                     "successful_queries": _as_int(single_scenario.get("successful_queries", 0), default=0),
                     "failed_queries": _as_int(single_scenario.get("failed_queries", 0), default=0),
+                    "iterations": _as_int(single_scenario.get("iterations", 1), default=1),
+                    "query_count": _as_int(single_scenario.get("query_count", 0), default=0),
                     "model_config_path": single_scenario.get("model_config_path", resolved_paths["model_config_path"]),
                     "corpus_dir": single_scenario.get("corpus_dir", resolved_paths["corpus_dir"]),
                     "prompt_file": single_scenario.get("prompt_file", resolved_paths["prompt_file"]),
@@ -526,9 +596,11 @@ def test_chatqna_core(
                 "include_ui": include_ui,
                 "compose_profile": configs.get("compose_profile", "OPENVINO"),
                 "model_config_path": resolved_paths["model_config_path"],
+                "model_id": resolved_paths["model_id"],
                 "corpus_dir": resolved_paths["corpus_dir"],
                 "prompt_file": resolved_paths["prompt_file"],
                 "backend_tag": configs.get("backend_tag", "core_2026.2.0"),
+                "iterations": configs.get("iterations", 1),
             },
         )
 
@@ -553,6 +625,8 @@ def test_chatqna_core(
                     report_paths["p50_plot_path"],
                     report_paths["p95_plot_path"],
                     report_paths["ttft_plot_path"],
+                    report_paths["p95_ttft_plot_path"],
+                    report_paths["tokens_per_second_plot_path"],
                     report_paths["combined_plot_path"],
                     str(Path(report_paths["report_dir"]) / "chatqna_core_combined_latency.png"),
                 ]
@@ -575,15 +649,19 @@ def test_chatqna_core(
                         ),
                         "compute_device": scenario_entry.get("compute_device", configs.get("compute_device", "cpu")),
                         "model_config": Path(str(scenario_entry.get("model_config_path", ""))).name,
+                        "model_id": scenario_entry.get("model_id", ""),
                         "corpus_id": Path(str(scenario_entry.get("corpus_dir", ""))).name,
                         "prompt_set_id": Path(str(scenario_entry.get("prompt_file", ""))).stem,
                         "service_startup_seconds": scenario_entry.get("service_startup_seconds", -1.0),
                         "document_ingestion_seconds": scenario_entry.get("document_ingestion_seconds", -1.0),
                         "p50_query_latency_ms": scenario_entry.get("p50_query_latency_ms", -1.0),
                         "p95_query_latency_ms": scenario_entry.get("p95_query_latency_ms", -1.0),
-                        "ttft_ms": scenario_entry.get("ttft_ms", -1.0),
+                        "p50_ttft_ms": scenario_entry.get("p50_ttft_ms", -1.0),
+                        "p95_ttft_ms": scenario_entry.get("p95_ttft_ms", -1.0),
+                        "p50_ttl_latency_ms": scenario_entry.get("p50_ttl_latency_ms", -1.0),
+                        "p95_ttl_latency_ms": scenario_entry.get("p95_ttl_latency_ms", -1.0),
+                        "output_tokens_per_second": scenario_entry.get("output_tokens_per_second", -1.0),
                         "query_success_rate": scenario_entry.get("query_success_rate", 0.0),
-                        "ref_platform": configs.get("platform", ""),
                         "ref_p50_query_latency_ms": scenario_entry.get("ref_p50_query_latency_ms", -1.0),
                         "ref_p95_query_latency_ms": scenario_entry.get("ref_p95_query_latency_ms", -1.0),
                         "ref_ttft_ms": scenario_entry.get("ref_ttft_ms", -1.0),
@@ -607,6 +685,7 @@ def test_chatqna_core(
                             "compute_device",
                             configs.get("compute_device", "cpu"),
                         ),
+                        "model_id": results.metadata.get("model_id", resolved_paths["model_id"]),
                         "model_config": Path(
                             str(results.metadata.get("model_config_path", resolved_paths["model_config_path"]))
                         ).name,
@@ -618,9 +697,12 @@ def test_chatqna_core(
                         "document_ingestion_seconds": results.metrics["document_ingestion_seconds"].value,
                         "p50_query_latency_ms": results.metrics["p50_query_latency_ms"].value,
                         "p95_query_latency_ms": results.metrics["p95_query_latency_ms"].value,
-                        "ttft_ms": results.metrics["ttft_ms"].value,
+                        "p50_ttft_ms": results.metrics["p50_ttft_ms"].value,
+                        "p95_ttft_ms": results.metrics["p95_ttft_ms"].value,
+                        "p50_ttl_latency_ms": results.metrics["p50_ttl_latency_ms"].value,
+                        "p95_ttl_latency_ms": results.metrics["p95_ttl_latency_ms"].value,
+                        "output_tokens_per_second": results.metrics["output_tokens_per_second"].value,
                         "query_success_rate": results.metrics["query_success_rate"].value,
-                        "ref_platform": configs.get("platform", ""),
                         "ref_p50_query_latency_ms": configs.get("ref_p50_query_latency_ms", -1.0),
                         "ref_p95_query_latency_ms": configs.get("ref_p95_query_latency_ms", -1.0),
                         "ref_ttft_ms": configs.get("ref_ttft_ms", -1.0),
@@ -636,6 +718,8 @@ def test_chatqna_core(
                 p50_plot_path=report_paths["p50_plot_path"],
                 p95_plot_path=report_paths["p95_plot_path"],
                 ttft_plot_path=report_paths["ttft_plot_path"],
+                p95_ttft_plot_path=report_paths["p95_ttft_plot_path"],
+                tokens_per_second_plot_path=report_paths["tokens_per_second_plot_path"],
             )
 
             scenario_metadata = {
@@ -643,8 +727,11 @@ def test_chatqna_core(
                 "display_name": test_display_name,
                 "backend_runtime": results.metadata.get("backend_runtime", configs.get("backend_runtime", "openvino")),
                 "compute_device": results.metadata.get("compute_device", configs.get("compute_device", "cpu")),
+                "model_id": results.metadata.get("model_id", resolved_paths["model_id"]),
                 "successful_queries": results.metadata.get("successful_queries", 0),
                 "failed_queries": results.metadata.get("failed_queries", 0),
+                "iterations": results.metadata.get("iterations", configs.get("iterations", 1)),
+                "query_count": results.metadata.get("query_count", 0),
                 "is_consolidated": _as_bool(results.metadata.get("is_consolidated", False), default=False),
                 "consolidated_scenario_count": _as_int(
                     results.metadata.get("consolidated_scenario_count", 0),

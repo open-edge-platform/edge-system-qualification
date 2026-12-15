@@ -47,6 +47,10 @@ logger = logging.getLogger(__name__)
 # generation: Actual Intel generation string (e.g., "Core Ultra (Series 2)", "12th Gen Core")
 # segment_hint: Market segment hint (server, desktop, mobile, embedded, entry)
 CPU_GENERATION_MAP = {
+    # Nova Lake-H (NVL-H) - Core Ultra Series 4 - Mobile
+    # CPUID: Family 0x12 (18), Model 0x3 (kernel intel-family.h INTEL_NOVALAKE_L, the mobile die class).
+    # Verified on Core Ultra 9 4950H (iGPU D742); keep in sync with the brand fallback codename.
+    (18, 3, range(10)): ("Nova Lake-H", "Core Ultra (Series 4)", "mobile"),
     # Wildcat Lake (WCL) - Core (Series 3) - Mobile/Entry (NOT Core Ultra)
     # CPUID: Family 6, Model 0xD5 (213), per Linux kernel intel-family.h INTEL_WILDCATLAKE_L
     # Launched April 2026 as entry-level variant of Panther Lake platform
@@ -718,17 +722,21 @@ def _detect_generation_from_brand(brand: str) -> tuple[str | None, str | None, s
     # - 1XX (100-199) = Series 1 (Meteor Lake)
     if "ultra" in brand_lower:
         # Extract model number and suffix from brand string
-        # Pattern matches: "Ultra X9 388H", "Ultra 9 285K", "Ultra 7 165H"
-        model_match = re.search(r"ultra\s+[X]?[0-9]+\s+(\d{3})([A-Z]*)", brand, re.IGNORECASE)
+        # Pattern matches: "Ultra X9 388H", "Ultra 9 285K", "Ultra 7 165H", "Ultra 9 4950H" (4-digit Series 4)
+        model_match = re.search(r"ultra\s+[X]?[0-9]+\s+(\d{3})\d?([A-Z]*)", brand, re.IGNORECASE)
         if model_match:
             model_number = int(model_match.group(1))
             suffix = model_match.group(2)  # H, U, K, HX, etc.
 
             # Determine series based on model number
             # FORWARD COMPATIBILITY: Support Series 4+ automatically
-            if model_number >= 400:  # Series 4+ (Future platforms)
+            if model_number >= 400:  # Series 4+ (Nova Lake and future platforms)
                 series_num = model_number // 100  # 4XX = 4, 5XX = 5, etc.
-                codename = f"Unknown (Series {series_num})"
+                if series_num == 4:
+                    # Same codename as the CPUID entry so both detection paths report one string for H parts
+                    codename = "Nova Lake-H" if suffix.upper() in ("H", "HX") else "Nova Lake"
+                else:
+                    codename = f"Unknown (Series {series_num})"
                 generation = f"Core Ultra (Series {series_num})"
                 product_collection = "Core Ultra"
                 segment = "mobile"  # Most Core Ultra are mobile
@@ -1489,7 +1497,14 @@ def detect_cpu_generation_and_segment(
             )
         else:
             # Fall back to sysagent's default supported list
-            supported_gens = ["Core Ultra (Series 2)", "Core Ultra (Series 3)", "4th Gen", "5th Gen", "Xeon 6"]
+            supported_gens = [
+                "Core Ultra (Series 2)",
+                "Core Ultra (Series 3)",
+                "Core Ultra (Series 4)",
+                "4th Gen",
+                "5th Gen",
+                "Xeon 6",
+            ]
             result["is_supported"] = is_generation_supported(generation, supported_gens)
 
     # Detect vertical segment from brand string and characteristics

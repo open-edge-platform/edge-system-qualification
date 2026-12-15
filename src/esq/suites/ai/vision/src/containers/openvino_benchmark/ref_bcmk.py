@@ -210,7 +210,7 @@ iGPU_Dev_IDs = [
     # Nova Lake (Xe3) - Updated Feb 2026
     "D740",  # ['Intel Graphics', 'Xe3', 'Nova Lake-S', '6.14', 'TBD']
     "D741",  # ['Intel Graphics', 'Xe3', 'Nova Lake-U', '6.14', 'TBD']
-    "D742",  # ['Intel Graphics', 'Xe3', 'Nova Lake-U', '6.14', 'TBD']
+    "D742",  # ['Intel Graphics', 'Xe3', 'Nova Lake-U', '6.14', 'TBD'] (upstream label; seen on Nova Lake-H Core Ultra 9 4950H)
     "D743",  # ['Intel Graphics', 'Xe3', 'Nova Lake-S', '6.14', 'TBD']
     "D744",  # ['Intel Graphics', 'Xe3', 'Nova Lake-S', '6.14', 'TBD']
     "D745",  # ['Intel Graphics', 'Xe3', 'Nova Lake-U', '6.14', 'TBD']

@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 # Upstream script configuration
 # Update OVMS_COMMIT to pull a newer version of the script and requirements.
 # ---------------------------------------------------------------------------
-OVMS_COMMIT = "6c25e51"  # Nov 14, 2026 (v2026.4.1)
+OVMS_COMMIT = "f04c90e"  # v2026.5.0
 _OVMS_BASE_URL = (
     f"https://raw.githubusercontent.com/openvinotoolkit/model_server/{OVMS_COMMIT}/demos/common/export_models"
 )

@@ -9,9 +9,12 @@ Part of the ``sysagent.utils.system.cpu`` sub-package.
 Detects P-core / E-core / LP E-core topology on hybrid Intel CPUs using a
 three-level strategy:
 
-1. ``core_type`` sysfs file (Linux ≥ 6.3) — authoritative kernel source.
-2. ``lscpu -e=CPU,TYPE,CORE`` — available on most distributions.
-3. L2 + L3 cache-sharing heuristic — reliable fallback on any Linux kernel:
+1. ``topology/core_type`` sysfs file — authoritative when the kernel exposes it
+   (absent on Nova Lake-H, kernel 7.0).
+2. Hybrid PMU CPU lists ``/sys/devices/{cpu_core,cpu_atom,cpu_lowpower}/cpus``.
+   When the kernel has no ``cpu_lowpower`` PMU, LP E-cores are listed in
+   ``cpu_atom``; they are split out as the ``cpu_atom`` CPUs that lack an L3 cache.
+3. L2 + L3 cache-sharing heuristic — last resort, wrong when P-cores share L2 in pairs:
    - Private L2  → P-core
    - Cluster L2 + L3 present → E-core
    - Cluster L2 + no L3  → LP E-core (Meteor Lake / Panther Lake SoC tile)
@@ -21,8 +24,6 @@ import logging
 import os
 
 import psutil
-
-from sysagent.utils.core.process import run_command
 
 logger = logging.getLogger(__name__)
 
@@ -69,108 +70,6 @@ def compact_cpu_list(cpus: list[int]) -> str:
             start = end = c
     ranges.append(f"{start}-{end}" if start != end else str(start))
     return ",".join(ranges)
-
-
-# ─── CPU cache hierarchy reader ──────────────────────────────────────────────
-
-
-def _read_cpu_cache_info(cpu_id: int, cpu_base: str) -> dict:
-    """Read the cache hierarchy for one logical CPU from sysfs ``cache/index*`` dirs.
-
-    Returns a dict keyed by ``"l1d"``, ``"l1i"``, ``"l2"``, ``"l3"`` (and
-    ``"l4"`` when present) with the following per-level fields:
-
-    * ``size_kb``          total size in KiB
-    * ``ways``             set-associativity
-    * ``sets``             number of sets
-    * ``line_size_bytes``  coherency line size in bytes
-    * ``shared_cpus``      number of logical CPUs sharing this cache instance
-                           (1 = private; >1 = shared, e.g. 4 for E-core cluster L2)
-
-    An empty dict is returned when sysfs is unavailable (containers, non-Linux).
-    """
-    cache_dir = os.path.join(cpu_base, f"cpu{cpu_id}", "cache")
-    result: dict = {}
-
-    if not os.path.isdir(cache_dir):
-        return result
-
-    def _rfile(path: str) -> str:
-        try:
-            with open(path) as fh:
-                return fh.read().strip()
-        except Exception:
-            return ""
-
-    def _parse_kb(s: str) -> int | None:
-        """Parse a Linux kernel size string ('48K', '3072K', '36M') to KiB."""
-        s = s.strip()
-        if s.endswith("K"):
-            try:
-                return int(s[:-1])
-            except ValueError:
-                pass
-        elif s.endswith("M"):
-            try:
-                return int(float(s[:-1]) * 1024)
-            except ValueError:
-                pass
-        else:
-            try:
-                return max(1, int(s) // 1024)  # assume bytes, convert to KiB
-            except ValueError:
-                pass
-        return None
-
-    try:
-        indexes = sorted(
-            [d for d in os.listdir(cache_dir) if d.startswith("index") and d[5:].isdigit()],
-            key=lambda d: int(d[5:]),
-        )
-    except Exception:
-        return result
-
-    for idx_name in indexes:
-        idx_path = os.path.join(cache_dir, idx_name)
-        level_s = _rfile(os.path.join(idx_path, "level"))
-        cache_type = _rfile(os.path.join(idx_path, "type")).lower()
-        size_s = _rfile(os.path.join(idx_path, "size"))
-        ways_s = _rfile(os.path.join(idx_path, "ways_of_associativity"))
-        sets_s = _rfile(os.path.join(idx_path, "number_of_sets"))
-        line_s = _rfile(os.path.join(idx_path, "coherency_line_size"))
-        shared_s = _rfile(os.path.join(idx_path, "shared_cpu_list"))
-
-        try:
-            level = int(level_s)
-        except (ValueError, TypeError):
-            continue
-
-        # Map level + type to a human-readable key
-        if level == 1 and cache_type == "data":
-            key = "l1d"
-        elif level == 1 and cache_type == "instruction":
-            key = "l1i"
-        elif level == 1:  # unified L1 (some Atom/LP-E cores)
-            key = "l1"
-        else:
-            key = f"l{level}"  # "l2", "l3", "l4"
-
-        entry: dict = {}
-        size_kb = _parse_kb(size_s)
-        if size_kb is not None:
-            entry["size_kb"] = size_kb
-        for field, raw in (("ways", ways_s), ("sets", sets_s), ("line_size_bytes", line_s)):
-            try:
-                entry[field] = int(raw)
-            except (ValueError, TypeError):
-                pass
-        if shared_s:
-            entry["shared_cpus"] = len(parse_cpu_list(shared_s))
-
-        if entry:
-            result[key] = entry
-
-    return result
 
 
 # ─── CPU cache hierarchy reader ─────────────────────────────────────────────────
@@ -284,20 +183,26 @@ def _read_cpu_cache_info(cpu_id: int, cpu_base: str) -> dict:
 # ─── CPU core-type topology ────────────────────────────────────────────────────
 
 
-def collect_cpu_core_types() -> dict:
+def collect_cpu_core_types(sysfs_root: str = "/sys") -> dict:
     """Detect CPU core types (P-core, E-core, LP E-core) for hybrid Intel CPUs.
 
-    Reads from sysfs topology files (Linux 6.3+ for ``core_type``):
+    Reads from sysfs topology files:
 
-    * ``/sys/devices/system/cpu/cpuN/topology/core_type``
+    * ``/sys/devices/system/cpu/cpuN/topology/core_type``  (not exposed on every kernel)
     * ``/sys/devices/system/cpu/cpuN/topology/core_id``
     * ``/sys/devices/system/cpu/cpuN/topology/core_cpus_list``  (HT siblings)
 
-    Falls back to ``lscpu -e=CPU,TYPE,CORE`` when ``core_type`` sysfs files are
-    absent (older kernels / non-hybrid platforms).  As a final fallback, uses an
+    Falls back to the hybrid PMU CPU lists ``/sys/devices/{cpu_core,cpu_atom,cpu_lowpower}/cpus``
+    when ``core_type`` is absent.  Without a ``cpu_lowpower`` PMU, ``cpu_atom`` CPUs
+    with no L3 cache are classified as LP E-cores.  As a final fallback, uses an
     L2+L3 cache-sharing heuristic: CPUs with private L2 are P-cores; CPUs with
     cluster-shared L2 and L3 present are E-cores; CPUs with cluster-shared L2 but
     **no L3** (e.g. Meteor Lake / Panther Lake SoC tile) are LP E-cores.
+
+    Parameters
+    ----------
+    sysfs_root
+        Root of the sysfs tree; overridable so tests can use a fake tree.
 
     Returns
     -------
@@ -329,7 +234,8 @@ def collect_cpu_core_types() -> dict:
                                   ``line_size_bytes``, ``shared_cpus``
         * ``inferred``            ``True`` when type was determined by heuristic
     """
-    CPU_BASE = "/sys/devices/system/cpu"
+    CPU_BASE = os.path.join(sysfs_root, "devices", "system", "cpu")
+    PMU_BASE = os.path.join(sysfs_root, "devices")
     result: dict = {"hybrid": False, "groups": []}
 
     # Canonical label map  (sysfs string → short label used in RT tooling)
@@ -373,39 +279,32 @@ def collect_cpu_core_types() -> dict:
             "siblings": siblings,
         }
 
-    # ── Fallback: lscpu -e when sysfs core_type is universally missing ─────────
+    # ── Fallback: hybrid PMU CPU lists when sysfs core_type is universally missing ─
     if all(not r["core_type"] for r in records.values()):
-        try:
-            proc = run_command(["lscpu", "-e=CPU,TYPE,CORE"], timeout=5)
-            out = proc.stdout if proc.returncode == 0 else ""
-            lines = out.strip().splitlines()
-            if len(lines) > 1:
-                header = lines[0].split()
-                try:
-                    cpu_col = header.index("CPU")
-                    type_col = header.index("TYPE")
-                    core_col = header.index("CORE") if "CORE" in header else -1
-                except ValueError:
-                    cpu_col = type_col = core_col = -1
+        pmu_cpus: dict[str, set[int]] = {}
+        for pmu, label in (("cpu_core", "Intel Core"), ("cpu_atom", "Intel Atom"), ("cpu_lowpower", "Intel Atom LP")):
+            raw = _sysfs_read(os.path.join(PMU_BASE, pmu, "cpus"))
+            if raw:
+                pmu_cpus[label] = {c for c in parse_cpu_list(raw) if c in records}
 
-                if cpu_col >= 0 and type_col >= 0:
-                    for line in lines[1:]:
-                        parts = line.split()
-                        if len(parts) <= max(cpu_col, type_col):
-                            continue
-                        try:
-                            cid = int(parts[cpu_col])
-                        except ValueError:
-                            continue
-                        if cid in records:
-                            records[cid]["core_type"] = parts[type_col]
-                            if core_col >= 0 and core_col < len(parts):
-                                try:
-                                    records[cid]["core_id"] = int(parts[core_col])
-                                except ValueError:
-                                    pass
-        except Exception as exc:
-            logger.debug(f"lscpu TYPE fallback failed: {exc}")
+        if pmu_cpus.get("Intel Core") and pmu_cpus.get("Intel Atom"):
+            for label, cpus in pmu_cpus.items():
+                for cid in cpus:
+                    records[cid]["core_type"] = label
+
+            # Without a cpu_lowpower PMU the kernel lists LP E-cores under cpu_atom;
+            # they are the atom CPUs with no L3 while the other atom CPUs have one.
+            if "Intel Atom LP" not in pmu_cpus:
+                no_l3 = {
+                    cid
+                    for cid in pmu_cpus["Intel Atom"]
+                    if not os.path.isdir(os.path.join(CPU_BASE, f"cpu{cid}", "cache", "index3"))
+                }
+                if no_l3 and no_l3 != pmu_cpus["Intel Atom"]:
+                    for cid in no_l3:
+                        records[cid]["core_type"] = "Intel Atom LP"
+                        records[cid]["inferred"] = True
+            logger.debug("collect_cpu_core_types: used hybrid PMU CPU lists for core-type detection")
 
     # ── Fallback: L2 + L3 cache-sharing heuristic ─────────────────────────────
     # On hybrid Intel CPUs (12th Gen+) P-cores have a private L2 (shared only

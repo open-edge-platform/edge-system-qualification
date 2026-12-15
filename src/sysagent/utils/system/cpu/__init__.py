@@ -16,7 +16,7 @@ generation
 
 topology
     Hybrid core-type detection (P-core / E-core / LP E-core) via sysfs
-    ``core_type``, ``lscpu``, or L2+L3 cache-sharing heuristics.
+    ``core_type``, hybrid PMU CPU lists, or L2+L3 cache-sharing heuristics.
     Also provides ``parse_cpu_list`` / ``compact_cpu_list`` helpers.
 
 rdt

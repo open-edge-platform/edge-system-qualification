@@ -1,7 +1,8 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-FROM intel/dlstreamer:2026.2.0-ubuntu24
+# Kept identical to Dockerfile.dgpu/.npu so per-device driver installs can be added without re-splitting the images.
+FROM intel/dlstreamer:2026.3.0-ubuntu26
 
 USER root
 

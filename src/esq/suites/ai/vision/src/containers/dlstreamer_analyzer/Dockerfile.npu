@@ -1,7 +1,8 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-FROM intel/dlstreamer:2026.2.0-ubuntu24
+# Kept identical to Dockerfile/.dgpu so per-device driver installs can be added without re-splitting the images.
+FROM intel/dlstreamer:2026.3.0-ubuntu26
 
 USER root
 
@@ -15,12 +16,6 @@ RUN apt-get update \
         python3-gst-1.0 \
         gir1.2-gst-plugins-base-1.0 \
     && rm -rf /var/lib/apt/lists/*
-
-# Update NPU drivers to latest version
-RUN curl -O https://raw.githubusercontent.com/open-edge-platform/edge-developer-kit-reference-scripts/8971e61309ad5b22367260d7de2a04e4641c2356/npu_installer.sh 
-RUN chmod +x ./npu_installer.sh 
-# Create udev directory for container environment and run installer (ignore udev reload failures)
-RUN mkdir -p /etc/udev/rules.d && ./npu_installer.sh || true
 
 # Copy main.py and make it executable
 COPY main.py /app/main.py

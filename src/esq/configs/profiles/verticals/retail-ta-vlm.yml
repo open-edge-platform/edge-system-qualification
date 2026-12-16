@@ -65,7 +65,7 @@ suites:
                 benchmark_workers: 1
                 benchmark_duration: 200
                 benchmark_init_duration: 10
-                commit_id: "65d1959"  # Order Accuracy repository commit (tag release v2026.2.3) to checkout
+                commit_id: "7e9912a"  # Order Accuracy repository commit (tag release 2026.3) to checkout
                 requirements:
                   memory_min_gib: 16.0
                   storage_min_gib: 50.0
@@ -78,7 +78,7 @@ suites:
                 benchmark_workers: 1
                 benchmark_duration: 200
                 benchmark_init_duration: 10
-                commit_id: "65d1959"  # Order Accuracy repository commit (tag release v2026.2.3) to checkout
+                commit_id: "7e9912a"  # Order Accuracy repository commit (tag release 2026.3) to checkout
                 requirements:
                   memory_min_gib: 16.0
                   storage_min_gib: 50.0
@@ -92,7 +92,7 @@ suites:
                 benchmark_workers: 1
                 benchmark_duration: 200
                 benchmark_init_duration: 10
-                commit_id: "65d1959"  # Order Accuracy repository commit (tag release v2026.2.3) to checkout
+                commit_id: "7e9912a"  # Order Accuracy repository commit (tag release 2026.3) to checkout
                 requirements:
                   memory_min_gib: 16.0
                   storage_min_gib: 50.0

@@ -49,7 +49,7 @@ suites:
                 devices: [cpu]
                 timeout: 3600  # 60 minutes
                 camera_stream: "camera_to_workload_vlm.json"
-                commit_id: "6e6353b"  # Loss Prevention repository commit (tag release 2026.2.1) to checkout
+                commit_id: "f8dcaac"  # OEP 2026.3 release (loss-prevention release-2026.3.0 branch head)
                 requirements:
                   memory_min_gib: 20.0
                   storage_total_min_gib: 100.0

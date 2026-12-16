@@ -48,7 +48,7 @@ def test_lp_vlm(
     timeout = configs.get("timeout", 3600)  # 60 minutes default for VLM
     devices = configs.get("devices", ["cpu"])
     camera_stream = configs.get("camera_stream", "camera_to_workload_vlm.json")
-    commit_id = configs.get("commit_id", "2205dc9")  # Default fallback for backward compatibility
+    commit_id = configs.get("commit_id", "f8dcaac")  # OEP 2026.3 release (loss-prevention release-2026.3.0 branch head)
     huggingface_token = configs.get("huggingface_token", os.getenv("HUGGINGFACE_TOKEN"))
     logger.info(f"Starting Loss Prevention VLM Test: {test_display_name}")
 
@@ -118,7 +118,6 @@ def test_lp_vlm(
                 if not os.path.exists(Path(pipeline_sh).resolve()):
                     logger.debug(f"Pre-created pipeline file: {pipeline_sh}")
 
-                checkout_result = run_command(checkout_cmd, cwd=lp_base_dir, check=True, stream_output=True, timeout=30)
                 logger.info(f"Successfully cloned loss-prevention repository to {lp_base_dir}")
                 # Combine clone and checkout outputs for allure attachment
                 combined_output = (

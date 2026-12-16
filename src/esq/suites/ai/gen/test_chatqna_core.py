@@ -599,7 +599,7 @@ def test_chatqna_core(
                 "model_id": resolved_paths["model_id"],
                 "corpus_dir": resolved_paths["corpus_dir"],
                 "prompt_file": resolved_paths["prompt_file"],
-                "backend_tag": configs.get("backend_tag", "core_2026.2.0"),
+                "backend_tag": configs.get("backend_tag", "core_2026.3.0"),
                 "iterations": configs.get("iterations", 1),
             },
         )

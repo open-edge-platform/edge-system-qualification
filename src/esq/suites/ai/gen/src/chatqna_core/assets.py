@@ -130,7 +130,7 @@ def _prepare_default_benchmark_inputs(suite_assets_root: str) -> Dict[str, Path]
 
 
 def _prepare_sizing_tool_benchmark_inputs(reference_root: Path, suite_assets_root: str) -> Optional[Dict[str, Path]]:
-    sizing_root = reference_root / "tools" / "genai-applications-sizing"
+    sizing_root = reference_root / "tools" / "genai-applications-profiler"
     profiles_path = sizing_root / "profiles" / "profiles.yaml"
     sample_doc_candidates = [
         sizing_root / "data" / "file1.txt",
@@ -173,6 +173,19 @@ def _prepare_sizing_tool_benchmark_inputs(reference_root: Path, suite_assets_roo
     return {"corpus_dir": corpus_dir, "prompt_file": prompt_file}
 
 
+def _prepare_gpu_model_config(template_path: Path, suite_assets_root: str) -> Path:
+    """Copy the model config template with every model assigned to the GPU."""
+    template_payload = yaml.safe_load(template_path.read_text(encoding="utf-8")) or {}
+    device_settings = template_payload.setdefault("device_settings", {})
+    for device_key in ("EMBEDDING_DEVICE", "RERANKER_DEVICE", "LLM_DEVICE"):
+        device_settings[device_key] = "GPU"
+
+    target_path = Path(suite_assets_root).expanduser().resolve() / "runtime" / "model_config_gpu.yaml"
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(yaml.safe_dump(template_payload, sort_keys=False), encoding="utf-8")
+    return target_path
+
+
 def resolve_runtime_paths(configs: Dict[str, object], suite_assets_root: str) -> Dict[str, str]:
     downloaded_root = download_configured_assets(configs=configs, suite_assets_root=suite_assets_root)
 
@@ -209,6 +222,9 @@ def resolve_runtime_paths(configs: Dict[str, object], suite_assets_root: str) ->
             str(reference_root / "model_config" / "sample" / default_name),
             "default model config",
         )
+        # Upstream 2026.3 has a single OpenVINO image; the device comes from the model config.
+        if backend_runtime == "openvino" and str(configs.get("compute_device", "cpu")).strip().lower() == "gpu":
+            model_config_path = _prepare_gpu_model_config(model_config_path, suite_assets_root)
 
     corpus_dir_value = _resolve_path_from_config(configs, "corpus_dir", "CHATQNA_CORE_CORPUS_DIR")
     prompt_file_value = _resolve_path_from_config(configs, "prompt_file", "CHATQNA_CORE_PROMPT_FILE")

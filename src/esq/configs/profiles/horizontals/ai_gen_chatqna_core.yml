@@ -17,44 +17,44 @@ params:
     os_type:
       - "linux"
     docker_required: true
-  assets_repo_ref: "90eb7f5055d77d38463a5ddc97549312c6ac88c0"  # edge-ai-libraries OEP 2026.2 commit
+  assets_repo_ref: "69450d03d4262d901d0051800b3357302bc0d58a"  # edge-ai-libraries tag 2026.3
   assets:
     - id: "chatqna_compose"
       type: "file"
       path: "./docker/compose.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/sample-applications/chat-question-and-answer-core/docker/compose.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/sample-applications/chat-question-and-answer-core/docker/compose.yaml"
     - id: "chatqna_nginx_template"
       type: "file"
       path: "./nginx_config/nginx.conf.template"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/sample-applications/chat-question-and-answer-core/nginx_config/nginx.conf.template"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/sample-applications/chat-question-and-answer-core/nginx_config/nginx.conf.template"
     - id: "chatqna_openvino_template"
       type: "file"
       path: "./model_config/sample/openvino_template.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/sample-applications/chat-question-and-answer-core/model_config/sample/openvino_template.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/sample-applications/chat-question-and-answer-core/model_config/sample/openvino_template.yaml"
     - id: "chatqna_ollama_template"
       type: "file"
       path: "./model_config/sample/ollama_template.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/sample-applications/chat-question-and-answer-core/model_config/sample/ollama_template.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/sample-applications/chat-question-and-answer-core/model_config/sample/ollama_template.yaml"
     - id: "chatqna_phi35_config"
       type: "file"
       path: "./model_config/openvino/microsoft-phi-3.5-config.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/sample-applications/chat-question-and-answer-core/model_config/openvino/microsoft-phi-3.5-config.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/sample-applications/chat-question-and-answer-core/model_config/openvino/microsoft-phi-3.5-config.yaml"
     - id: "chatqna_sizing_core_config"
       type: "file"
-      path: "./tools/genai-applications-sizing/profiles/chatqna-core-config.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/tools/genai-applications-sizing/profiles/chatqna-core-config.yaml"
+      path: "./tools/genai-applications-profiler/profiles/chatqna-core-config.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/tools/genai-applications-profiler/profiles/chatqna-core-config.yaml"
     - id: "chatqna_sizing_profiles"
       type: "file"
-      path: "./tools/genai-applications-sizing/profiles/profiles.yaml"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/tools/genai-applications-sizing/profiles/profiles.yaml"
+      path: "./tools/genai-applications-profiler/profiles/profiles.yaml"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/tools/genai-applications-profiler/profiles/profiles.yaml"
     - id: "chatqna_sizing_sample_doc"
       type: "file"
-      path: "./tools/genai-applications-sizing/data/file.txt"
-      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/90eb7f5055d77d38463a5ddc97549312c6ac88c0/tools/genai-applications-sizing/data/file.txt"
+      path: "./tools/genai-applications-profiler/data/file.txt"
+      url: "https://raw.githubusercontent.com/open-edge-platform/edge-ai-libraries/69450d03d4262d901d0051800b3357302bc0d58a/tools/genai-applications-profiler/data/file.txt"
   # ChatQnA Core defaults applied to all test params in this profile.
   include_ui: false
   registry: "intel/"
-  ui_tag: "core_2026.2.0"
+  ui_tag: "core_2026.3.0"
   reference_app_src_path: ""
   model_config_path: ""
   corpus_dir: ""
@@ -68,9 +68,9 @@ params:
   startup_poll_interval_seconds: 15
   backend_runtime: "openvino"
   compose_profile: "OPENVINO"
-  backend_service: "chatqna-core-ov-cpu"
+  backend_service: "chatqna-core-openvino"
   compute_device: "cpu"
-  backend_tag: "core_2026.2.0"
+  backend_tag: "core_2026.3.0"
   startup_timeout_seconds: 300
   startup_attempts: 1
   timeout: 1800
@@ -90,10 +90,7 @@ suites:
                     display_name: "Chat Q&A Core - OpenVINO CPU (microsoft/Phi-3.5-mini-instruct)"
                   - test_id: "GEN-CHAT-002"
                     display_name: "Chat Q&A Core - OpenVINO GPU (microsoft/Phi-3.5-mini-instruct)"
-                    compose_profile: "OPENVINO-GPU"
-                    backend_service: "chatqna-core-ov-gpu"
                     compute_device: "gpu"
-                    backend_tag: "core_gpu_2026.2.0"
                     requirements:
                       igpu_required: true
                   - test_id: "GEN-CHAT-003"
@@ -101,7 +98,7 @@ suites:
                     backend_runtime: "ollama"
                     compose_profile: "OLLAMA"
                     backend_service: "chatqna-core-ollama"
-                    backend_tag: "core_ollama_2026.2.0"
+                    backend_tag: "core_ollama_2026.3.0"
                     startup_timeout_seconds: 1800
                     timeout: 2700
                   - test_id: "GEN-CHAT-004"
@@ -109,7 +106,7 @@ suites:
                     backend_runtime: "ollama"
                     compose_profile: "OLLAMA"
                     backend_service: "chatqna-core-ollama"
-                    backend_tag: "core_ollama_2026.2.0"
+                    backend_tag: "core_ollama_2026.3.0"
                     startup_timeout_seconds: 1800
                     timeout: 2700
                     iterations: 1
@@ -120,10 +117,7 @@ suites:
 
               - test_id: "GEN-CHAT-002"
                 display_name: "Chat Q&A Core - OpenVINO GPU (microsoft/Phi-3.5-mini-instruct)"
-                compose_profile: "OPENVINO-GPU"
-                backend_service: "chatqna-core-ov-gpu"
                 compute_device: "gpu"
-                backend_tag: "core_gpu_2026.2.0"
                 requirements:
                   igpu_required: true
 
@@ -132,7 +126,7 @@ suites:
                 backend_runtime: "ollama"
                 compose_profile: "OLLAMA"
                 backend_service: "chatqna-core-ollama"
-                backend_tag: "core_ollama_2026.2.0"
+                backend_tag: "core_ollama_2026.3.0"
                 startup_timeout_seconds: 1800
                 timeout: 2700
 
@@ -141,7 +135,7 @@ suites:
                 backend_runtime: "ollama"
                 compose_profile: "OLLAMA"
                 backend_service: "chatqna-core-ollama"
-                backend_tag: "core_ollama_2026.2.0"
+                backend_tag: "core_ollama_2026.3.0"
                 startup_timeout_seconds: 1800
                 timeout: 2700
                 iterations: 1

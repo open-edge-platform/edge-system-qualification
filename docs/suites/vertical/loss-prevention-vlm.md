@@ -28,7 +28,7 @@ Runs the upstream [Loss Prevention](https://github.com/intel-retail/loss-prevent
 | `download_models_timeout` | `1800` | Seconds for `make download-models` |
 | `timeout` | `3600` | Seconds for `make run-lp` |
 
-The profile pins `commit_id: "6e6353b"` (tag release `2026.2.1`).
+The profile pins `commit_id: "f8dcaac"` (OEP 2026.3 release, `loss-prevention` `release-2026.3.0` branch head).
 
 ## Profiles
 

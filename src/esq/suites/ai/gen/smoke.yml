@@ -24,8 +24,8 @@ tests:
         - GEN-LLM-004  # hetero dGPU
         - GEN-LLM-005  # NPU
   test_vlm_prompt:  # shortest load (stream density, 10 s latency target), every device
-    - name: profile.vertical.retail-oa-ta
+    - name: profile.horizontal.ai.gen-vlm-prompt
       test_ids:
-        - TAO-VLM-004  # CPU (~2 min)
-        - TAO-VLM-005  # iGPU (~3.5 min)
-        - TAO-VLM-006  # dGPU
+        - GEN-VLM-004  # CPU (~2 min)
+        - GEN-VLM-005  # iGPU (~3.5 min)
+        - GEN-VLM-006  # dGPU

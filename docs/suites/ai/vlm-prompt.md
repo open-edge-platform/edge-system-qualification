@@ -9,7 +9,12 @@ Sends prompts with images or video frames to a vision language model (VLM) on Op
 | **Key metric** | Fixed load: `output_token_throughput` (tokens/sec). Stream density: `streams_max` (streams). Both per device, for example `output_token_throughput_igpu` or `streams_max_dgpu1`. |
 | **Devices** | CPU, iGPU, dGPU. A category that matches several devices (two dGPUs) runs once on each. |
 
-It is the baseline of the Order Accuracy applications: only the model server and a load generator run, without the application's other services. The [Order Accuracy](../vertical/order-accuracy.md) suites (Type 2) run the full applications.
+The horizontal profile `profile.horizontal.ai.gen-vlm-prompt` in the Gen AI group runs it, so the default `esq run` includes it. It has two variants:
+
+- Video (`GEN-VLM-001` to `GEN-VLM-006`): a prompt with 3 video frames and free text output.
+- Image (`GEN-VLM-007` to `GEN-VLM-012`): a prompt with a single image and structured JSON output.
+
+The profile runs the VLM workloads of the Order Accuracy applications with only the model server and a load generator, without the application's other services. The [Order Accuracy](../vertical/order-accuracy.md) suites (Type 2) run the full applications as Retail profiles.
 
 ## How It Works
 
@@ -75,14 +80,14 @@ The time to first token follows the name and unit of `gen_ai.server.time_to_firs
 | `ttft_requests` | `4` | Streaming requests of the time to first token probe: 1 cold start and the rest warm start. `0` turns it off. |
 | `warmup`, `restart_server_per_iteration` | unset, `false` | Stream density: one small request before the first step, or a server restart before every step (cold model) |
 
-## Ingredients of the Order Accuracy Profiles
+## Ingredients of the Order Accuracy Workloads
 
-The profiles take their ingredients from the official OEP release `2026.2.1`, whose `edge-ai-suites` tag pins `retail-ai-suite/order-accuracy` at `v2026.2.0` (commit `70734ba2`). Benchmark settings follow the `main` branch of `intel-retail/order-accuracy`, which only changes the target latency (10 s instead of 25 s).
+The profile takes the ingredients (assets, prompts, model, request settings) and the benchmark settings (target latency and load defaults) from commit `7e9912a` of `intel-retail/order-accuracy`, release `2026.3`. This is the commit that the full Take-Away and Dine-In profiles pin as `commit_id`. The ingredients are identical to `2026.2.0`, so the metrics stay comparable with earlier runs. The video variant reproduces the VLM requests of the Take-Away application (test IDs `GEN-VLM-001` to `GEN-VLM-006`) and the image variant those of the Dine-In application (test IDs `GEN-VLM-007` to `GEN-VLM-012`).
 
-| Ingredient | Take-Away (`retail-oa-ta.yml`) | Dine-In (`retail-oa-di.yml`) |
+| Ingredient | Video variant (`GEN-VLM-001..006`) | Image variant (`GEN-VLM-007..012`) |
 |------------|--------------------------------|------------------------------|
 | Model | `openbmb/MiniCPM-V-4_5`, INT4 asymmetric, group size 128 (as `setup_models.sh`) | Same, shared export |
-| Serving | OVMS `2026.5.0-gpu` (upstream order-accuracy app defaults to `2026.3.1-gpu`), `VLM_CB`, cache 4 GB, 4 sequences, 8192 batched tokens | Same |
+| Serving | OVMS `2026.5.0-gpu` (upstream order-accuracy app default depends on the device: `2026.3.1` on CPU, `2026.3.1-gpu` on GPU), `VLM_CB`, cache 4 GB, 4 sequences, 8192 batched tokens | Same |
 | Prompt | Order-aware prompt with inventory and expected items, plus system prompt | Generic template with inventory, JSON `response_format`, no system prompt |
 | Media | Sample video, 3 frames per request | 4 plate images, 1 per request |
 | Generation | 100 tokens, temperature 0.2, thinking disabled | 96 tokens, temperature 0.0 |
@@ -195,7 +200,7 @@ The percentage is the latency of the baseline relative to the application, so a 
 | iGPU | 1 | 1 | 7 | 7 |
 | dGPU | 50 (limit) | 323 | 50 (limit) | 380 |
 
-The upstream benchmark stops after 50 steps, so it reports 50 on the dGPU. The profiles set `max_workers: 600` (the default of the suite is 50), so the baseline finds the real maximum there.
+The upstream benchmark stops after 50 steps, so it reports 50 on the dGPU. The profile sets `max_workers: 600` (the default of the suite is 50), so the baseline finds the real maximum there.
 
 What the gaps mean:
 
@@ -217,7 +222,7 @@ When a profile reproduces another application, check the ingredients in this ord
 ## REST Workers and `max_num_seqs`
 
 - **`rest_workers` is the number of requests OVMS works on at once.** On the dGPU, with more clients than workers, throughput followed the workers: 2.7, 6.8, 12.3, and 13.1 requests/s with 2, 4, 8, and the default (24) workers. Keep it at least as high as the concurrency the test needs. With 4, Dine-In stream density on the dGPU drops from 380 to 126.
-- **`max_rest_workers` is a failsafe.** Each worker needs about 3 file descriptors, so the default on a 344-core system (1032) exceeds the usual limit of 1024 and OVMS fails with `Too many open files`. The profiles set 128. The value in use is shown as `OVMS REST Workers` in the result.
+- **`max_rest_workers` is a failsafe.** Each worker needs about 3 file descriptors, so the default on a 344-core system (1032) exceeds the usual limit of 1024 and OVMS fails with `Too many open files`. The profile sets 128. The value in use is shown as `OVMS REST Workers` in the result.
 - **`max_num_seqs` did not limit these workloads.** Raising it from 4 to 16 changed throughput by less than 6% on the dGPU and iGPU. Keep the application's value (4).
 
 ## Profiles
@@ -226,6 +231,9 @@ When a profile reproduces another application, check the ingredients in this ord
 
 ## Run
 
+The profile runs with the default `esq run`. To run it alone, or one test of it:
+
 ```bash
-esq run --profile profile.vertical.retail-oa-di --filter test_id=DIO-VLM-002
+esq run --profile profile.horizontal.ai.gen-vlm-prompt
+esq run --profile profile.horizontal.ai.gen-vlm-prompt --filter test_id=GEN-VLM-008
 ```

@@ -69,7 +69,7 @@ def test_ta_vlm(
     test_display_name = configs.get("display_name", test_name)
     timeout = configs.get("timeout", 1800)  # 30 minutes default
     devices = configs.get("devices", ["igpu"])
-    commit_id = configs.get("commit_id", "65d1959")
+    commit_id = configs.get("commit_id", "7e9912a")
 
     # Resolve actual OpenVINO device IDs from the categories at runtime. A category can match
     # several devices (e.g. multiple dGPUs), and the benchmark is run once on each of them.

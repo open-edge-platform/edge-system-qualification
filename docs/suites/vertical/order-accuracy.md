@@ -21,13 +21,13 @@ Runs the upstream [Order Accuracy](https://github.com/intel-retail/order-accurac
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `devices` | `[igpu]` | Device categories to test |
-| `commit_id` | `65d1959` | Commit of `intel-retail/order-accuracy` to check out. Used only when the repository is cloned for the first time. |
+| `commit_id` | `7e9912a` | Commit of `intel-retail/order-accuracy` to check out. Used only when the repository is cloned for the first time. |
 | `benchmark_workers` | `1` | Concurrent benchmark workers (at least 1) |
 | `benchmark_duration` | `200` (Take-Away), `180` (Dine-In) | Benchmark seconds (at least 10) |
 | `benchmark_init_duration` | `10` | Take-Away only: warm-up seconds (at least 5) |
 | `timeout` | `1800` | Seconds for `make benchmark` on one device |
 
-The profiles pin `commit_id: "65d1959"` (tag release `v2026.2.3`).
+The profiles pin `commit_id: "7e9912a"` (tag release `2026.3`).
 
 ## Comparison With the Baseline
 

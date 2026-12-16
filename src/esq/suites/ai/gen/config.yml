@@ -104,7 +104,7 @@ tests:
       - display_name: "Chat Q&A Core - OpenVINO CPU"
         backend_runtime: "openvino"
         compose_profile: "OPENVINO"
-        backend_service: "chatqna-core-ov-cpu"
+        backend_service: "chatqna-core-openvino"
         compute_device: "cpu"
         include_ui: false
         pull_images: true
@@ -128,14 +128,14 @@ tests:
         keep_documents_after_run: false
         preserve_environment: false
         registry: "intel/"
-        backend_tag: "core_2026.2.0"
-        ui_tag: "core_2026.2.0"
+        backend_tag: "core_2026.3.0"
+        ui_tag: "core_2026.3.0"
         hf_access_token_env_var: "HUGGINGFACEHUB_API_TOKEN"
 
       - display_name: "Chat Q&A Core - OpenVINO GPU"
         backend_runtime: "openvino"
-        compose_profile: "OPENVINO-GPU"
-        backend_service: "chatqna-core-ov-gpu"
+        compose_profile: "OPENVINO"
+        backend_service: "chatqna-core-openvino"
         compute_device: "gpu"
         include_ui: false
         pull_images: true
@@ -159,6 +159,6 @@ tests:
         keep_documents_after_run: false
         preserve_environment: false
         registry: "intel/"
-        backend_tag: "core_gpu_2026.2.0"
-        ui_tag: "core_2026.2.0"
+        backend_tag: "core_2026.3.0"
+        ui_tag: "core_2026.3.0"
         hf_access_token_env_var: "HUGGINGFACEHUB_API_TOKEN"

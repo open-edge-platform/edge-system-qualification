@@ -42,10 +42,10 @@ def _resolve_timeseries_asset_url(asset_url, repo_ref):
     if not resolved_ref or resolved_ref == "main":
         return asset_url
 
-    main_prefix = "https://raw.githubusercontent.com/open-edge-platform/edge-ai-suites/main/"
+    main_prefix = "https://raw.githubusercontent.com/open-edge-platform/manufacturing-ai-suite/main/"
     if asset_url.startswith(main_prefix):
         suffix = asset_url[len(main_prefix) :]
-        return f"https://raw.githubusercontent.com/open-edge-platform/edge-ai-suites/{resolved_ref}/{suffix}"
+        return f"https://raw.githubusercontent.com/open-edge-platform/manufacturing-ai-suite/{resolved_ref}/{suffix}"
     return asset_url
 
 
@@ -396,8 +396,8 @@ def test_wind_turbine(
         ),
         "VISUALIZER_GRAFANA_USER": configs.get("grafana_username", "admin"),
         "VISUALIZER_GRAFANA_PASSWORD": grafana_password,
-        # Keep the runtime aligned with the verified OEP 2026.2 Docker Hub release by default.
-        "IMAGE_SUFFIX": configs.get("image_suffix", "2026.2.0"),
+        # Keep the runtime aligned with the verified OEP 2026.3 Docker Hub release by default.
+        "IMAGE_SUFFIX": configs.get("image_suffix", "2026.3.0"),
         "DOCKER_REGISTRY": validate_docker_registry(configs.get("docker_registry", "")),
         "NUM_STREAMS": str(num_streams),
         # Keep publisher process single-stream by default; scale publishers

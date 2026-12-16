@@ -70,8 +70,8 @@ def _has_exposed_target_port(expose: object, target_port: int) -> bool:
 def _publish_exposed_backend_ports(services: dict) -> list[str]:
     """Publish backend port 8888 on loopback when upstream only ``expose``s it.
 
-    Upstream v2026.2.0 compose changed backend 8888 from host-published ``ports``
-    to internal-only ``expose``. Our tests poll localhost:8888, so keep that working.
+    Upstream compose (since v2026.2.0) publishes backend 8888 as internal-only ``expose``
+    instead of host-published ``ports``. Our tests poll localhost:8888, so keep that working.
     """
     changes: list[str] = []
     for service_name, service_config in services.items():
@@ -217,15 +217,15 @@ def build_runtime_env(configs: dict[str, object], resolved_paths: dict[str, str]
             "MODEL_CONFIG_PATH": resolved_paths["model_config_path"],
             "APP_BACKEND_URL": str(configs.get("app_backend_url", "/v1/chatqna")),
             "REGISTRY": str(configs.get("registry", "intel/")),
-            "BACKEND_TAG": str(configs.get("backend_tag", "core_2026.2.0")),
-            "UI_TAG": str(configs.get("ui_tag", "core_2026.2.0")),
+            "BACKEND_TAG": str(configs.get("backend_tag", "core_2026.3.0")),
+            "UI_TAG": str(configs.get("ui_tag", "core_2026.3.0")),
             "USER_GROUP_ID": str(os.getgid()),
             "BACKEND_HOST": str(
                 configs.get(
                     "backend_host",
                     configs.get(
                         "backend_service",
-                        "chatqna-core-ollama" if runtime == "ollama" else "chatqna-core-ov-cpu",
+                        "chatqna-core-ollama" if runtime == "ollama" else "chatqna-core-openvino",
                     ),
                 )
             ),
@@ -264,7 +264,7 @@ def render_nginx_config(resolved_paths: dict[str, str], env: dict[str, str]) -> 
 
     output_path = Path(resolved_paths["nginx_output_path"]).expanduser().resolve()
     template_text = template_path.read_text(encoding="utf-8")
-    rendered_text = template_text.replace("${BACKEND_HOST}", env.get("BACKEND_HOST", "chatqna-core-ov-cpu"))
+    rendered_text = template_text.replace("${BACKEND_HOST}", env.get("BACKEND_HOST", "chatqna-core-openvino"))
     rendered_text = rendered_text.replace("${UI_HOST}", env.get("UI_HOST", "chatqna-core-ui"))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(rendered_text, encoding="utf-8")
@@ -272,17 +272,12 @@ def render_nginx_config(resolved_paths: dict[str, str], env: dict[str, str]) -> 
 
 
 def get_selected_services(configs: dict[str, object]) -> list[str]:
-    backend_service = str(configs.get("backend_service", "chatqna-core-ov-cpu")).strip()
+    backend_service = str(configs.get("backend_service", "chatqna-core-openvino")).strip()
     include_ui = bool(configs.get("include_ui", False))
     services = [backend_service]
     if include_ui:
         compose_profile = str(configs.get("compose_profile", "OPENVINO")).strip().upper()
-        if compose_profile == "OLLAMA":
-            nginx_service = "nginx-ollama"
-        elif compose_profile == "OPENVINO-GPU":
-            nginx_service = "nginx-gpu"
-        else:
-            nginx_service = "nginx-default"
+        nginx_service = "nginx-ollama" if compose_profile == "OLLAMA" else "nginx-openvino"
         services.extend(["chatqna-core-ui", nginx_service])
     return services
 
@@ -548,7 +543,9 @@ class ChatQnAComposeManager:
                     if state_status != "running":
                         all_ready = False
                         break
-                    if health_status not in {"healthy", "none"}:
+                    # "starting" is accepted: the 2026.3 compose healthcheck has a 30m start_period
+                    # while models download/convert; readiness is confirmed later by log marker and HTTP health.
+                    if health_status not in {"healthy", "starting", "none"}:
                         all_ready = False
                         break
 

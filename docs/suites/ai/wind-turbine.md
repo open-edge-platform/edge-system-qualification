@@ -5,13 +5,13 @@ Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform
 | | |
 |---|---|
 | **Test suite** | `test_wind_turbine` (`src/esq/suites/ai/timeseries/test_wind_turbine.py`) |
-| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker Compose stack and configuration from `open-edge-platform/edge-ai-suites`, pinned to a commit. |
+| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker Compose stack and configuration from `open-edge-platform/manufacturing-ai-suite`, pinned to a commit. |
 | **Key metric** | `throughput` (data points/s, higher is better), with `latency` (s) |
 | **Devices** | CPU or GPU for the analytics (`compute_device`) |
 
 ## How It Works
 
-1. Download the application's compose file and configuration from `edge-ai-suites` at `assets_repo_ref`.
+1. Download the application's compose file and configuration from `manufacturing-ai-suite` at `assets_repo_ref`.
 2. Start the stack with `num_streams` simulated data streams over `ingestion_mode` (`opcua` or `mqtt`).
 3. Wait until the services are ready, then read the processed points and their timestamps from InfluxDB.
 4. Report throughput and latency. A `scenario_matrix` entry runs several stream, ingestion, and device combinations in one test case.
@@ -20,13 +20,13 @@ Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `assets_repo_ref` | `main` | `edge-ai-suites` commit of the downloaded application files. The profile pins the 2026.2 release commit. |
+| `assets_repo_ref` | `main` | `manufacturing-ai-suite` commit of the downloaded application files. The profile pins the commit of the `2026.3` tag. |
 | `ingestion_mode` | `opcua` | Data ingestion: `opcua` or `mqtt` |
 | `compute_device` | `unknown` | Analytics device, `cpu` or `gpu` |
 | `num_streams`, `num_data_points` | `1`, `1000` | Simulated streams and data points per stream |
 | `ingestion_interval`, `continuous_simulator_ingestion` | `1s`, `true` | Simulator pacing |
 | `scenario_matrix` | `[]` | Several scenarios, each with its own `test_id` and overrides, run in one test case |
-| `image_suffix` | `2026.2.0` | Application image tag |
+| `image_suffix` | `2026.3.0` | Application image tag |
 | `docker_registry` | unset | Registry prefix for the application images, as `host[:port][/path]`. The host must be on the [registry allow-list](#docker-registry-allow-list), otherwise the test fails. Unset pulls from Docker Hub. |
 | `mqtt_publisher_sampling_rate`, `mqtt_publisher_streams_per_container`, `mqtt_scale_publishers`, `scale_stream_containers` | `10`, `1`, `true`, `true` | How simulated streams are spread over containers |
 | `influx_*` | see code | Where and how throughput and latency are read from InfluxDB, for example `influx_min_collection_seconds` (`60`) and `influx_poll_timeout_seconds` (`180`) |

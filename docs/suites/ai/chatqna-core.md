@@ -7,7 +7,7 @@ Runs the Chat Question-and-Answer Core sample application of Open Edge Platform*
 | **Test suite** | `test_chatqna_core` (`src/esq/suites/ai/gen/test_chatqna_core.py`) |
 | **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker Compose* stack and configuration from `open-edge-platform/edge-ai-libraries`, pinned to a commit. |
 | **Key metric** | `p95_ttft_ms` (ms): 95th-percentile time to first streamed token |
-| **Devices** | CPU and GPU, selected by the compose profile and backend service |
+| **Devices** | CPU and GPU, selected by `compute_device` (GPU assigns all models to the GPU in the model config) |
 
 ## How It Works
 
@@ -32,10 +32,10 @@ Runs the Chat Question-and-Answer Core sample application of Open Edge Platform*
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `assets_repo_ref` | `main` | `edge-ai-libraries` commit of the downloaded application files. The profile pins the OEP 2026.2 commit. |
+| `assets_repo_ref` | `main` | `edge-ai-libraries` commit of the downloaded application files. The profile pins the commit of the `2026.3` tag. |
 | `backend_runtime`, `compute_device` | `openvino`, `cpu` | Model backend (`openvino` or `ollama`) and device |
-| `compose_profile`, `backend_service` | `OPENVINO`, `chatqna-core-ov-cpu` | Compose profile and backend service to start |
-| `backend_tag`, `ui_tag`, `registry` | `core_2026.2.0`, `core_2026.2.0`, `intel/` | Application image tags and registry |
+| `compose_profile`, `backend_service` | `OPENVINO`, `chatqna-core-openvino` | Compose profile and backend service to start |
+| `backend_tag`, `ui_tag`, `registry` | `core_2026.3.0`, `core_2026.3.0`, `intel/` | Application image tags and registry |
 | `include_ui`, `pull_images` | `false`, `true` | Start the UI service, pull images before starting |
 | `compose_file`, `model_config_path`, `corpus_dir`, `prompt_file` | downloaded defaults | Override the application files, documents, and prompts. Unset uses the upstream sizing-tool document and prompt; `GEN-CHAT-004` sets five document-agnostic prompts. |
 | `prompt_limit`, `iterations`, `warmup_query`, `keep_documents_after_run` | `5`, `5`, unset, `false` | Maximum prompt count, repeated prompt-set iterations, optional warm-up question, keep ingested documents |

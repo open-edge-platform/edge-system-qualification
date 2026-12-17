@@ -5,25 +5,22 @@
 canonical ``<prefix>_<metric>`` keys expected by
 ``esq.utils.telemetry.modules.platform_telemetry.PlatformTelemetryModule``.
 
-Field names below were captured from a live ``intel/metrics-manager:2026.2.0``
-container (Telegraf inputs: ``cpu``, ``mem``, ``temp`` filtered to the CPU
-package sensor, ``read_cpu_freq.sh``, ``qmassa_reader.py``, ``npu_reader.py``)
-exposed through its Prometheus relay:
+Metrics Manager 2026.3.0 keeps the same latest-metrics API, but its native
+collectors expose frequency in Hz and use explicit field names:
 
 * ``cpu_usage_user`` / ``cpu_usage_system`` / ``cpu_usage_idle`` — percent,
   tag ``cpu=cpu-total``.
-* ``cpu_frequency_avg_frequency`` — **kHz** (``/sys/.../scaling_cur_freq``).
+* ``cpu_frequency_avg_frequency_hz`` — **Hz**.
 * ``temp_temp`` — degC, pre-filtered server-side to
   ``sensor=coretemp_package_id_*`` (CPU package only).
 * ``mem_used_percent`` / ``mem_available_percent`` / ``mem_total`` / ``mem_used``.
 * ``gpu_engine_usage_usage`` — percent (0-100), tags ``engine``, ``gpu_id``.
-* ``gpu_frequency`` — **MHz already**, tags ``type=cur_freq``, ``gpu_id``.
-* ``gpu_power`` — Watts, tags ``type=gpu_cur_power|pkg_cur_power``, ``gpu_id``.
-* ``npu_utilization`` (percent), ``npu_frequency`` (MHz), ``npu_power`` (W),
-  ``npu_temperature`` (degC), ``npu_memory_mb`` (MB already) — tag ``host`` only
-  (the current ESQ profile mapping assumes one NPU). The 2026.2.0 API emitted
-  NPU frequency in MHz during a live workload, despite the API documentation
-  describing it as Hz.
+* ``gpu_frequency_cur_freq_hz`` — **Hz**, tags ``type=cur_freq``, ``gpu_id``.
+* ``gpu_power_power_w`` — Watts, tags
+  ``type=gpu_cur_power|pkg_cur_power``, ``gpu_id``.
+* ``npu_utilization`` (percent), ``npu_frequency_hz`` (Hz), ``npu_power_w`` (W),
+  ``npu_temperature_c`` (degC), ``npu_memory_bytes`` — tag ``host`` only (the
+  current ESQ profile mapping assumes one NPU).
 
 Metrics Manager currently does not expose CPU package power (no RAPL input
 in its Telegraf config), CPU/system bandwidth, GPU memory utilization, or GPU
@@ -44,18 +41,18 @@ from .device_inventory import gpu_groups_by_render_id
 
 logger = logging.getLogger(__name__)
 
-_CPU_FREQ_NAME = "cpu_frequency_avg_frequency"
+_CPU_FREQ_HZ_NAME = "cpu_frequency_avg_frequency_hz"
 _TEMP_NAME = "temp_temp"
 _MEM_USED_PERCENT_NAME = "mem_used_percent"
 _GPU_ENGINE_USAGE_NAME = "gpu_engine_usage_usage"
-_GPU_FREQUENCY_NAME = "gpu_frequency"
-_GPU_POWER_NAME = "gpu_power"
+_GPU_FREQUENCY_NAME = "gpu_frequency_cur_freq_hz"
+_GPU_POWER_NAME = "gpu_power_power_w"
 _NPU_FIELD_NAMES = {
     "npu_utilization": "npu_utilization",
-    "npu_frequency": "npu_frequency_mhz",
-    "npu_power": "npu_power_w",
-    "npu_temperature": "npu_temperature_c",
-    "npu_memory_mb": "npu_memory_used_mb",
+    "npu_frequency_hz": "npu_frequency_mhz",
+    "npu_power_w": "npu_power_w",
+    "npu_temperature_c": "npu_temperature_c",
+    "npu_memory_bytes": "npu_memory_used_mb",
 }
 
 
@@ -100,9 +97,9 @@ def _flatten_cpu(by_name: Dict[str, List[Dict[str, Any]]], out: Dict[str, float]
     if usage_user is not None or usage_system is not None:
         out["cpu_utilization"] = (usage_user or 0.0) + (usage_system or 0.0)
 
-    freq_khz = _single_value(by_name, _CPU_FREQ_NAME)
-    if freq_khz is not None:
-        out["cpu_frequency_mhz"] = freq_khz / 1000.0
+    freq_hz = _single_value(by_name, _CPU_FREQ_HZ_NAME)
+    if freq_hz is not None:
+        out["cpu_frequency_mhz"] = freq_hz / 1e6
 
     temp_c = _single_value(by_name, _TEMP_NAME)
     if temp_c is not None:
@@ -120,6 +117,8 @@ def _flatten_npu(by_name: Dict[str, List[Dict[str, Any]]], out: Dict[str, float]
         value = _single_value(by_name, raw_name)
         if value is None:
             continue
+        if raw_name in ("npu_frequency_hz", "npu_memory_bytes"):
+            value /= 1e6
         out[canonical_key] = value
 
 
@@ -129,7 +128,11 @@ def _flatten_gpu(
     devices: List[Dict[str, Any]],
 ) -> None:
     gpu_ids: set[int] = set()
-    for measurement in (_GPU_ENGINE_USAGE_NAME, _GPU_FREQUENCY_NAME, _GPU_POWER_NAME):
+    for measurement in (
+        _GPU_ENGINE_USAGE_NAME,
+        _GPU_FREQUENCY_NAME,
+        _GPU_POWER_NAME,
+    ):
         for entry in by_name.get(measurement, []):
             raw_gpu_id = (entry.get("tags") or {}).get("gpu_id")
             try:
@@ -198,7 +201,9 @@ def _gpu_frequency_mhz(by_name: Dict[str, List[Dict[str, Any]]], gpu_id: int) ->
             continue
         if str(tags.get("type")) != "cur_freq":
             continue
-        return _as_float((entry.get("fields") or {}).get("value"))
+        value = _as_float((entry.get("fields") or {}).get("value"))
+        if value is not None:
+            return value / 1e6
     return None
 
 

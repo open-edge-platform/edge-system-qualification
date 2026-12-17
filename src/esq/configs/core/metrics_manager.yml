@@ -12,8 +12,10 @@ version: "1.0"
 docker:
   # Official slim release; ESQ consumes its telemetry API and expanded device
   # inventory but does not use software functional capability values.
+  # Metrics Manager source: open-edge-platform/edge-ai-libraries commit
+  # 4261bb8149231b1152e6ae65c9592e7035ac218d (final 2026.3.0 image references).
   image: "intel/metrics-manager"
-  tag: "2026.2.0"
+  tag: "2026.3.0"
   container_name: "esq-metrics-manager"
 
   # Host ports are bound to 127.0.0.1; Metrics Manager's internal ports stay

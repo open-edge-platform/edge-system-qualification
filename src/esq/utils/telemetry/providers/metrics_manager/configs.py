@@ -26,7 +26,7 @@ _CONFIG_RELATIVE_PATH = os.path.join("core", "metrics_manager.yml")
 _DEFAULT_CONFIG: dict[str, Any] = {
     "docker": {
         "image": "intel/metrics-manager",
-        "tag": "2026.2.0",
+        "tag": "2026.3.0",
         "container_name": "esq-metrics-manager",
         "ports": {
             "api": 19090,

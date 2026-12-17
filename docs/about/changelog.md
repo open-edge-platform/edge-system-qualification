@@ -6,7 +6,7 @@ Intel® ESQ changelog and version history.
 
 ### Changes
 - Added flags for interactive profile selection and for running profiles listed in a YAML file
-- Integrated OEP 2026.2 assets into the Time Series and Chat Q&A test suites
+- Updated the Chat Q&A Core, Manufacturing Time Series Wind Turbine, and Retail Loss Prevention test profiles to the OEP 2026.3 release
 - Upgraded OpenVINO™ toolkit, OpenVINO™ Model Server (OVMS), Intel® DL Streamer, and related dependencies for the qualification profile
 - Added reference data for Manufacturing test cases to the report
 - Added a generic VLM prompt test suite for Order Accuracy in the Retail AI suite

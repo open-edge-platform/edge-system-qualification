@@ -1,6 +1,6 @@
 # DL Streamer Pipeline
 
-Runs an Intel® DL Streamer pipeline in Docker containers and finds the largest number of concurrent video streams that keep the target frame rate on each device.
+Runs an Intel® DL Streamer pipeline in Docker* containers and finds the largest number of concurrent video streams that keep the target frame rate on each device.
 
 | | |
 |---|---|
@@ -30,6 +30,8 @@ Runs an Intel® DL Streamer pipeline in Docker containers and finds the largest 
 | `consecutive_timeout_threshold` | `4` | Timeouts in a row before the search stops |
 | `pipeline_timeout` | `180` | Seconds per pipeline run |
 | `timeout` | `300` | Seconds for the whole test case |
+| `docker_image_name_analyzer`, `docker_image_name_utils`, `docker_image_tag_analyzer`, `docker_image_tag_utils` | `test-dlstreamer-analyzer`, `test-dlstreamer-utils`, `latest`, `latest` | Name and tag of the analyzer and utils images |
+| `docker_container_prefix` | `test-dlstreamer` | Prefix of the container names |
 | `kpi_refs`, `kpi_validation_mode` | `[]`, `all` | KPIs to validate (qualification profiles) |
 | `keep_original_videos` | `false` | Keep downloaded videos before conversion |
 

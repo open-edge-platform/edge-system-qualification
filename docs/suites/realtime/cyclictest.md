@@ -16,7 +16,7 @@ Measures the worst-case wakeup latency of real-time threads with `cyclictest` on
 3. Run `cyclictest` on the real-time cores for `cyclic_duration`.
 4. Report the latencies and restore the saved state, also when the test is interrupted.
 
-The optimizations need the modules of `scripts/system-setup-rt.sh`.
+The optimizations require the modules of `scripts/system-setup-rt.sh`.
 
 ## Parameters
 

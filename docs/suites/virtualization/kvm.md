@@ -13,7 +13,7 @@ Checks that the system can host KVM virtual machines, estimates how many VMs can
 |------|------------------|
 | `test_kvm_compatibility` | VT-x CPU flags, VT-d/IOMMU, `kvm` and `kvm_intel` modules, VFIO modules and devices, nested virtualization, and access to `/dev/kvm`. Collects data only. The test always passes. |
 | `test_kvm_vm_capacity` | Number of VMs that can each get one display, one keyboard, and one mouse by passthrough. It is the smaller of the display count and keyboard/mouse pairs, and 0 without IOMMU groups. Collects data only. Qualification profiles set a KPI on it. |
-| `test_kvm_qemu_reboot` | One QEMU/KVM VM is created, booted, rebooted `reboot_count` times, and removed. Fails if any step fails. |
+| `test_kvm_qemu_reboot` | One QEMU/KVM VM is created, booted, rebooted `reboot_count` times, and removed. The test fails if any step is unsuccessful. |
 
 ## How It Works
 

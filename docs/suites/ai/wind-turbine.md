@@ -1,11 +1,11 @@
 # Wind Turbine Time-Series
 
-Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform, streams simulated sensor data into it over OPC UA or MQTT, and measures how many data points it processes and the end-to-end latency.
+Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform, streams simulated sensor data into it over OPC UA* or MQTT, and measures how many data points it processes and the end-to-end latency.
 
 | | |
 |---|---|
 | **Test suite** | `test_wind_turbine` (`src/esq/suites/ai/timeseries/test_wind_turbine.py`) |
-| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker Compose stack and configuration from `open-edge-platform/manufacturing-ai-suite`, pinned to a commit. |
+| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker* Compose stack and configuration from `open-edge-platform/manufacturing-ai-suite`, pinned to a commit. |
 | **Key metric** | `throughput` (data points/s, higher is better), with `latency` (s) |
 | **Devices** | CPU or GPU for the analytics (`compute_device`) |
 
@@ -13,7 +13,7 @@ Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform
 
 1. Download the application's compose file and configuration from `manufacturing-ai-suite` at `assets_repo_ref`.
 2. Start the stack with `num_streams` simulated data streams over `ingestion_mode` (`opcua` or `mqtt`).
-3. Wait until the services are ready, then read the processed points and their timestamps from InfluxDB.
+3. Wait until the services are ready, then read the processed points and their timestamps from InfluxDB*.
 4. Report throughput and latency. A `scenario_matrix` entry runs several stream, ingestion, and device combinations in one test case.
 
 ## Parameters
@@ -33,6 +33,8 @@ Runs the Wind Turbine Anomaly Detection sample application of Open Edge Platform
 | `services_ready_timeout_seconds`, `timeout` | `300`, `1200` | Time limits in seconds |
 | `ref_throughput`, `ref_latency`, `throughput_percent_delta_threshold` | unset, unset, `5.0` | Reference values. When `ref_throughput` is set, the measured throughput may be at most this many percent below it. |
 | `debug_preserve_environment` | `false` | Keep the stack after the test |
+| `enforce_ingestion_mode_services` | `true` | Start only the services of the `ingestion_mode`: the OPC UA server for `opcua`, the MQTT publisher for `mqtt`. `false` starts all requested services. |
+| `metric_source` | `influx` | `influx` reads throughput and latency from InfluxDB. Any other value reports `ref_throughput` and `ref_latency` unchanged. |
 
 ### Docker Registry Allow-List
 

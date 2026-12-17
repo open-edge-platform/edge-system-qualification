@@ -37,13 +37,13 @@ Per device, with the device as suffix (`_cpu`, `_igpu`, `_dgpu1`):
 | `time_to_first_token_cold_start` | sec | Time to first token of the first request after the model server starts |
 | `time_to_first_token_warm_start` | sec | Mean time to first token of the following requests |
 
-`output_token_throughput` is a system-level value over many requests, not the rate of one request. With one worker it is the rate of requests that follow each other. With several workers it adds up their tokens, so it grows with the concurrency until the device is saturated. It is not the mean of the per-request rates, which is the `throughput_mean_sec` of the Order Accuracy applications, see [Metric Naming](#metric-naming).
+`output_token_throughput` is a system-level value over many requests, not the rate of one request. With one worker, it represents the throughput of sequential requests. With multiple workers, it adds up their tokens, so it grows with the concurrency until the device is saturated. It is not the mean of the per-request rates, which is the `throughput_mean_sec` of the Order Accuracy applications, see [Metric Naming](#metric-naming).
 
 The metadata of the result also has `request_count`, `measurement_window_sec`, `input_sequence_length_avg`, `output_sequence_length_avg` (in tokens), and `throughput_mean_sec`, see below.
 
 ### Metric Naming
 
-The names follow the LLM serving metrics of NVIDIA [GenAI-Perf and AIPerf](https://docs.nvidia.com/aiperf/reference/ai-perf-metrics-reference) and the [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-metrics.md), written in snake case with `sec` for seconds. The suite does not use the names of the Order Accuracy applications, so it can serve other workloads.
+The names follow the LLM serving metrics of NVIDIA* [GenAI-Perf and AIPerf](https://docs.nvidia.com/aiperf/reference/ai-perf-metrics-reference) and the [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-metrics.md), written in snake case with `sec` for seconds. The suite does not use the names of the Order Accuracy applications, so it can serve other workloads.
 
 | ESQ metric | AIPerf, GenAI-Perf | OpenTelemetry GenAI | Take-Away and Dine-In applications |
 |------------|--------------------|---------------------|------------------------------------|
@@ -53,7 +53,7 @@ The names follow the LLM serving metrics of NVIDIA [GenAI-Perf and AIPerf](https
 | `input_sequence_length_avg`, `output_sequence_length_avg` | `input_sequence_length`, `output_sequence_length` | `gen_ai.client.inference.operation.input_tokens`, `...output_tokens` | `prompt_tokens`, `completion_tokens` of the `ovms_vlm_request` event, `generated_tokens` |
 | `streams_max` | None | None | Result of `make benchmark-stream-density` |
 
-`throughput_mean_sec` of the applications is the mean over the requests of the generated tokens divided by the request latency. It has no standard name, and it is not the standard output token throughput, which divides all generated tokens by the measurement window and so also counts the time between requests. The two are equal when requests follow each other without a gap, and differ by the time the client needs to prepare a request (0.3% for Dine-In, 7.6% for Take-Away, which prepares 3 video frames per request on the CPU). The suite keeps the application value as `throughput_mean_sec` in the metadata, and the [comparison](#comparison-with-the-upstream-benchmarks) uses it. The applications have no time per output token in the standard sense: their `tpot_sec` is the request latency divided by the generated tokens, which includes the time to first token.
+`throughput_mean_sec` of the applications is the mean over the requests of the generated tokens divided by the request latency. It does not have a standardized name, and it is not the standard output token throughput, which divides all generated tokens by the measurement window and so also counts the time between requests. The two are equal when requests follow each other without a gap, and differ by the time the client needs to prepare a request (0.3% for Dine-In, 7.6% for Take-Away, which prepares 3 video frames per request on the CPU). The suite keeps the application value as `throughput_mean_sec` in the metadata, and the [comparison](#comparison-with-the-upstream-benchmarks) uses it. The applications have no time per output token in the standard sense: their `tpot_sec` is the request latency divided by the generated tokens, which includes the time to first token.
 
 The time to first token follows the name and unit of `gen_ai.server.time_to_first_token` in the [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-metrics.md), called TTFT in MLPerf Inference. It covers the time in the queue and the prefill of the prompt and images. It is measured by a short probe of `ttft_requests` streaming requests, one after another, right after the server starts and before any other request. The benchmark requests stay non-streaming like the source applications, so the throughput and latency are unchanged. The cold start is the first request, which pays for the lazy initialization of the model, and the warm start is the mean of the others. Requests repeat the same prompt and media, so the warm start benefits from prefix caching like the benchmark requests do. With `restart_server_per_iteration` the probe runs only after the first start.
 
@@ -61,7 +61,7 @@ The time to first token follows the name and unit of `gen_ai.server.time_to_firs
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `model_id` | required | Hugging Face model ID |
+| `model_id` | required | Hugging Face* model ID |
 | `model_precision`, `quantization_params` | unset | Export and quantize `model_id` (for example `int4`). Unset means `model_id` is a pre-quantized OpenVINO model. |
 | `ovms_container_image` | `openvino/model_server:2026.5.0-gpu` | Model server image |
 | `cache_size`, `max_num_seqs`, `max_num_batched_tokens`, `enable_prefix_caching`, `plugin_config` | `4`, `4`, `8192`, `true`, `{}` | Serving graph settings (`VLM_CB` pipeline) |
@@ -77,6 +77,7 @@ The time to first token follows the name and unit of `gen_ai.server.time_to_firs
 | `target_latency_ms`, `latency_metric` | `10000`, `avg` | Stream density target (`avg`, `p95`, or `max`) |
 | `density_search`, `density_increment`, `max_workers` | `adaptive`, `1`, `50` | Stream density search, step size, and most workers tested. A result equal to `max_workers` is reported as `Worker Limit: ... (reached)`. |
 | `requests_per_worker`, `min_requests`, `request_timeout` | `1`, `3`, `360` | Stream density: requests per worker per step, minimum requests, request timeout |
+| `server_timeout` | `900` | Seconds to wait for the model server to become ready |
 | `ttft_requests` | `4` | Streaming requests of the time to first token probe: 1 cold start and the rest warm start. `0` turns it off. |
 | `warmup`, `restart_server_per_iteration` | unset, `false` | Stream density: one small request before the first step, or a server restart before every step (cold model) |
 
@@ -176,7 +177,7 @@ flowchart LR
 | Containers | 6 | 4 | 1 |
 | Stream density | `make benchmark-stream-density`, restarts the stack per step | Same | Search with `density_search`, optional server restart per step |
 
-What this means for the numbers: the suite measures the VLM path alone. Anything the application runs between requests (decoding, frame selection, OCR, semantic matching, the UI) appears only in the application result, which is why the Take-Away application is slower on the CPU and why [Dine-In matches within 3%](#comparison-with-the-upstream-benchmarks).
+The results reflect only the VLM processing path. Anything the application runs between requests (decoding, frame selection, OCR, semantic matching, the UI) appears only in the application result, which is why the Take-Away application is slower on the CPU and why [Dine-In matches within 3%](#comparison-with-the-upstream-benchmarks).
 
 ## Comparison With the Upstream Benchmarks
 

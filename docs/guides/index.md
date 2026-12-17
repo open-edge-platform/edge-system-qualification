@@ -4,6 +4,7 @@ Comprehensive guides for using and developing with Intel® ESQ.
 
 ## Available Guides
 
+- **[CLI Reference](cli-reference.md)** - Commands and options of the `esq` command
 - **[Developer Guide](developer/index.md)** - Complete guide for integrating pytest tests into the Intel® ESQ framework
 - **[Optimization Guide](optimization.md)** - Performance optimization techniques
 - **[Troubleshooting Guide](troubleshooting.md)** - Common issues and solutions

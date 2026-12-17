@@ -12,7 +12,7 @@ This page covers recommended practices for test design, configuration, and secur
 2. **Use descriptive test IDs** — Format: `{SUITE}-{NUM}` (e.g., `VSN-001`).
 3. **Leverage caching** — Tests should work correctly both with and without cached results.
 4. **Validate requirements early** — Call `validate_system_requirements_from_configs` before any setup work.
-5. **Use appropriate log levels** — Log important steps at `INFO`, debug details at `DEBUG`.
+5. **Use appropriate log levels** — Log important steps at `INFO` and debug details at `DEBUG`.
 6. **Handle cleanup** — Always release resources (containers, processes, temp files) in `try/finally` blocks.
 
 ### Configuration
@@ -23,7 +23,7 @@ This page covers recommended practices for test design, configuration, and secur
 
 ### Error Handling
 
-1. **Use pytest mechanisms** — `pytest.skip()`, `pytest.fail()`, `pytest.xfail()` for controlled failure states.
+1. **Use pytest mechanisms** — Use `pytest.skip()`, `pytest.fail()`, `pytest.xfail()` for controlled failure states.
 2. **Log errors with context** — Include parameter values and suggested fixes in error messages.
 3. **Attach diagnostics to Allure** — Use Allure attachments for logs, screenshots, and config dumps.
 

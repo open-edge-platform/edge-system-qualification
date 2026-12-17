@@ -2,7 +2,7 @@
 
 There are two ways to integrate an external benchmark or application into Intel® ESQ. Both produce the same outputs (`Result`, `Metrics`, Allure report) and follow the same [execution pattern](writing-tests.md). They differ in **where the workload is defined**.
 
-| | Type 1: Generic suite | Type 2: Reproduce the original flow |
+| | Type 1: Generic Suite | Type 2: Reproduce the Original Flow |
 |---|---|---|
 | **Workload defined in** | Profile YAML (assets, configuration, parameters) | Dedicated test suite (Python) |
 | **Test suite** | One suite shared by many profiles | One suite per workload |

@@ -11,7 +11,7 @@ Runs OpenVINO™ `benchmark_app` with a YOLO model on the GPU and records the GP
 
 ## How It Works
 
-1. Download the YOLO model from Ultralytics, export it to OpenVINO™ IR, and download a test image. YOLOv5n replaces the default `yolov5s` on Intel Atom® and Celeron® processors.
+1. Download the YOLO model from Ultralytics*, export it to OpenVINO™ IR, and download a test image. YOLOv5n replaces the default `yolov5s` on Intel Atom® and Celeron® processors.
 2. Build the test image on top of the DL Streamer image prepared by [`test_dlstreamer`](../ai/dlstreamer.md) (the dGPU variant on a discrete GPU).
 3. Run the container on each device of the `device` category. It runs `benchmark_app` for `duration_hrs` while collecting telemetry with `intel_gpu_top` (and `xpu-smi` for dGPU power).
 4. Read `averages_summary.csv` and report frequency (mean on iGPU, peak on dGPU), stability (standard deviation, minimum, range), utilization, and power. Values that could not be collected are reported as `-1`.
@@ -24,6 +24,7 @@ Runs OpenVINO™ `benchmark_app` with a YOLO model on the GPU and records the GP
 | `models`, `precision` | `["yolov5s"]`, `FP16` | YOLO model to export and its precision. Only the first model is benchmarked, and the container loads only the `FP16` export. |
 | `duration_hrs` | `0.15` | Benchmark duration in hours. The value is converted to a whole number before it is passed on, so values below 1 run for the minimum of 0.01 hours (36 seconds). |
 | `timeout` | `300` | Seconds for the container run |
+| `docker_nocache` | `false` | Rebuild the test image without the Docker* cache |
 
 ## Profiles
 

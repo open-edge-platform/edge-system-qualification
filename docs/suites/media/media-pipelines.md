@@ -11,7 +11,7 @@ Runs GStreamer media pipelines for decode, decode plus compose, and encode on In
 
 ## How It Works
 
-1. Build the media benchmark image and check that the GStreamer VA plugins are available.
+1. Build the media benchmark image and verify that the GStreamer VA plugins are available.
 2. Generate or loop the input video for the codec, bitrate, and resolution.
 3. Run the `operation` pipeline with an increasing number of channels in parallel.
 4. Report the largest channel count that kept 30 FPS per channel, and the average FPS.
@@ -23,7 +23,7 @@ Runs GStreamer media pipelines for decode, decode plus compose, and encode on In
 | `operation` | `decode` | `decode`, `compose` (decode and compose), or `encode` |
 | `codec` | `H.264` | `H.264` or `H.265` |
 | `bitrate` | `4Mbps` | Stream bitrate |
-| `resolution` | `1080p` | Stream resolution and frame rate, for example `1080p30` or `4k30` |
+| `resolution` | `1080p` | Stream resolution and frame rate, for example `1080p30` or `4K30` |
 | `device` | `igpu` | Device category |
 | `display_output` | auto | Show the composed output on a display. Unset detects whether a display is available. |
 | `container_image`, `image_tag`, `dockerfile_name`, `docker_nocache` | `media_perf_runner`, `1.0`, `Dockerfile`, `false` | Benchmark image build |

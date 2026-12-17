@@ -20,7 +20,7 @@ params:
     # report_section: "HEC"  # optional (any profile type); overrides which report
     #   section this profile's tests are grouped under. Defaults to each type's
     #   standard section ("Qualifications", "Horizontals", or "Verticals") when
-    #   omitted. Keep this short (e.g. an abbreviation) since many profiles
+    #   omitted. Keep this short (e.g., an abbreviation) since many profiles
     #   may each define their own section name.
 
   requirements:
@@ -87,7 +87,7 @@ params:
 
 | Label | Required | Role |
 |-------|----------|------|
-| `profile_display_name` | Yes | Names the individual profile in the `esq run --select` picker. Make it unique and describe what the profile runs, for example `"Vision AI - OpenVINO Benchmark"`. |
+| `profile_display_name` | Yes | Names the individual profile in the `esq run --select` picker. Use a unique, descriptive name that identifies the tests run by the profile, for example `"Vision AI - OpenVINO Benchmark"`. |
 | `hidden` | No | Hides the profile from interactive selection. It can still run with `--profile` or `--tag`. |
 | `tags` | No | Tags used to select profiles with `--tag`. |
 | `system_compatibility` | No | Qualification profiles only. Runs the CPU compatibility check before the profile and skips the profile on unsupported platforms. |
@@ -101,9 +101,9 @@ params:
 | `display_id` | `false` | Shows the test ID column when set to `true`. |
 
 !!! note
-    - `profile_group_name` is required. A profile without it is reported under "unknown group". The old `group` label is no longer read.
+    - `profile_group_name` is required. A profile without this label is reported under "unknown group". The old `group` label is no longer read.
     - An existing installation keeps its previously built report UI. After updating, run `esq clean --thirdparty-only` once so the report UI is rebuilt and uses `profile_group_name`.
-    - `kpi_enabled` is informational. The framework does not read it today. KPI validation is controlled by `kpi_refs` and `kpi_override` on each test.
+    - `kpi_enabled` is informational. The framework does not read it currently. KPI validation is controlled by `kpi_refs` and `kpi_override` on each test.
     - Profiles do not need a top-level `display_name`. The picker and report use `profile_display_name` and `profile_group_name`.
 
 ---

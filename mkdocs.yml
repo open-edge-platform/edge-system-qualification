@@ -179,6 +179,7 @@ nav:
 
   - Guides:
     - guides/index.md
+    - CLI Reference: guides/cli-reference.md
     - Optimization: guides/optimization.md
     - Troubleshooting: guides/troubleshooting.md
     - Developer:

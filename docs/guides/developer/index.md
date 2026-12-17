@@ -23,7 +23,7 @@ This guide will help you integrate your own tests into this framework and levera
 
 ## Development Setup
 
-Before writing or modifying tests, set up the repository in editable mode. This differs from the standard user installation, which installs the Intel® ESQ as a standalone tool.
+Before writing or modifying tests, set up the repository in editable mode. This differs from the standard user installation, which installs Intel® ESQ as a standalone tool.
 
 ### User Installation vs. Developer Installation
 
@@ -35,7 +35,7 @@ Before writing or modifying tests, set up the repository in editable mode. This 
 | **Virtual environment** | Managed automatically by `uv tool` | Manually created with `uv venv` |
 | **Typical user** | System validator, end user | Framework developer, test author |
 
-### User Installation (read-only)
+### User Installation (Read-Only)
 
 End users install the Intel® ESQ as a standalone CLI tool:
 
@@ -45,7 +45,7 @@ uv tool install --force --refresh git+https://github.com/open-edge-platform/edge
 
 The `esq` command is available globally. The installed source is not intended to be modified.
 
-### Developer Installation (editable)
+### Developer Installation (Editable)
 
 Developers working on the tests or framework code must install the project in editable mode so that the local source changes are reflected immediately without reinstalling.
 
@@ -54,7 +54,7 @@ Developers working on the tests or framework code must install the project in ed
 - Python* 3.11 or newer
 - [uv](https://docs.astral.sh/uv/) package manager
 
-Install `uv` if not already present:
+Install `uv` if it is not already present:
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
@@ -98,7 +98,7 @@ esq list
 
 #### Updating After Dependency Changes
 
-If `pyproject.toml` changes (e.g., new dependencies are added), re-run the installed command:
+If `pyproject.toml` changes (e.g., new dependencies are added), re-run the installation command:
 
 ```bash
 uv pip install -e .
@@ -111,7 +111,7 @@ deactivate
 ```
 
 !!! tip
-    Run `esq list` after setup to confirm that the profiles load correctly and the installation is completed.
+    Run `esq list` after setup to confirm that the profiles load correctly and the installation is complete.
 
 !!! note
     The `uv tool install` approach used in the Quick Start guide is **not** suitable for development. It installs the package outside a project virtual environment and does not reflect local source edits.

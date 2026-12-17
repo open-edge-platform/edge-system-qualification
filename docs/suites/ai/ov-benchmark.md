@@ -25,7 +25,7 @@ Measures the raw inference throughput of a model with OpenVINO™ `benchmark_app
 | `devices` | `igpu` | Device category to test |
 | `duration_secs` | `0.15` | `benchmark_app` run time in seconds. The profiles use `120`. |
 | `force_download` | `false` | Download and convert the model again |
-| `container_image`, `dockerfile_name`, `docker_nocache` | `openvino_bm_runner`, `Dockerfile`, `false` | Benchmark image build |
+| `container_image`, `image_tag`, `dockerfile_name`, `docker_nocache` | `openvino_bm_runner`, `1.0`, `Dockerfile`, `false` | Benchmark image build. ESQ appends the device variant to `image_tag`. |
 | `timeout` | `300` | Seconds for the test case |
 
 ## Adding a Workload

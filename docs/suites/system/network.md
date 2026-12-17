@@ -12,8 +12,8 @@ Detects the network interfaces and counts how many are connected (up with a vali
 ## How It Works
 
 1. List the network interfaces and their type (wired, wireless, other).
-2. Check which ones are up and have a valid IP address.
-3. Report the totals and connected counts of the checked type.
+2. Check which interfaces are active and have a valid IP address.
+3. Report the total number of interfaces and the number of connected counts of the checked type.
 
 ## Parameters
 

@@ -17,4 +17,4 @@ Confirm that your system meets the operating system and hardware requirements li
 @import "../includes/requirements/hec.md"
 </section>
 
-Ready to install? Continue to the [Quick Start](quick-start.md) →
+Ready to install? Continue to [Quick Start](quick-start.md) →

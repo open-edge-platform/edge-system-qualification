@@ -2,7 +2,7 @@
 
 This page walks through creating a test from scratch and explains the standard 7-step execution pattern used across all Intel® ESQ tests.
 
-Tests can live in the `esq` extension package or in any custom extension package that builds on the `sysagent` core framework. Both follow identical structure and conventions — only the package path differs. See [Framework Architecture](index.md#framework-architecture) for an overview of the dual-package design.
+Tests can reside in the `esq` extension package or in any custom extension package that builds on the `sysagent` core framework. Both follow identical structure and conventions — only the package path differs. See [Framework Architecture](index.md#framework-architecture) for an overview of the dual-package design.
 
 ---
 
@@ -30,10 +30,10 @@ Key rules:
 - **`config.yml` holds KPI definitions only.** It defines the metric name, unit, operator, reference value, and severity for each KPI. It is the single source of truth for thresholds shared across profiles.
 - **Do not put test parameters in `config.yml`.** Parameters such as `test_id`, `display_name`, `devices`, `timeout`, and per-test `requirements` belong in the profile YAML. Duplicating them in `config.yml` creates two places to maintain and leads to drift.
 - **Data-collection suites (horizontal and vertical) usually skip `config.yml`.** They collect metrics without pass/fail validation, so no KPI definitions are needed. Mark the metrics you want highlighted with `key_metrics` in the profile instead.
-- **Qualification profiles reuse the shared definitions.** A qualification references KPIs by name with `kpi_refs` and refines only what differs (for example the threshold) with `kpi_override`. The base definition stays in `config.yml`.
+- **Qualification profiles reuse the shared definitions.** A qualification references KPIs by name with `kpi_refs` and refines only what differs (for example, the threshold) with `kpi_override`. The base definition stays in `config.yml`.
 - **Each result must have exactly one key metric.** Call `result.set_key_metric("metric_name")` after populating `result.metrics` to designate the single most representative value. This is the value surfaced in summary views and used as the primary comparison point. A result with no key metric, or multiple key metrics, produces incomplete reports.
 - **Prerequisite guards must fail, not skip, in qualification profiles.** When a test cannot run because a required tool, capability, or kernel setting is absent, call `pytest.fail` for qualification profiles and `pytest.skip` for data-collection profiles. Use `(pytest.fail if is_qualification else pytest.skip)(reason)` so the same guard works correctly in both contexts. A silent skip in a qualification run hides a real system deficiency.
-- **Do not add `test_id` or `display_name` to `result.parameters`.** These are already encoded in `result.name` (set as `f"{test_id} - {test_display_name}"`) and are auto-populated by the framework. Use `result.parameters` for domain-specific context that aids debugging — for example the device list, model name, codec, or resolution.
+- **Do not add `test_id` or `display_name` to `result.parameters`.** These are already encoded in `result.name` (set as `f"{test_id} - {test_display_name}"`) and are auto-populated by the framework. Use `result.parameters` for domain-specific context that aids debugging — for example, the device list, model name, codec, or resolution.
 
 ---
 
@@ -60,8 +60,8 @@ NET-CON-002    # Network → Connectivity → test 2
 
 Guidelines:
 
-- Keep `MAIN` and `SUB` to three characters where practical. Use the shortest clear abbreviation when a concept does not fit neatly (for example `SNG-CPU-001` for a stress-ng CPU test).
-- Qualification profiles use a prefix that reflects the qualification (for example `AES-GEN-001` for the AI Edge System generative AI test).
+- Keep `MAIN` and `SUB` to three characters where practical. Use the shortest clear abbreviation when a concept does not fit neatly (for example, `SNG-CPU-001` for a stress-ng CPU test).
+- Qualification profiles use a prefix that reflects the qualification (for example, `AES-GEN-001` for the AI Edge System generative AI test).
 - The **same `test_id` may repeat across tiers** in a qualification profile when the same test runs with tier-specific parameters. The tier distinguishes the runs.
 - Numbers are sequential and stable — do not renumber existing tests when adding new ones; append the next available number.
 
@@ -93,7 +93,7 @@ src/your_package/suites/
 
 ### Step 2: Test Function Overview
 
-Every test function follows the same 7-step structure. The table below summarises each step and what it produces:
+Every test function follows the same 7-step structure. The table below summarizes each step and what it produces:
 
 | Step | Purpose | Required |
 |------|---------|:--------:|
@@ -270,7 +270,7 @@ Add an env override only when:
 _DURATION_ENV_VAR = "ENV_SUITE_MY_TEST_DURATION_SECONDS"
 
 def _resolve_my_duration(configs: dict) -> int:
-    """Resolve test duration, honouring the per-suite env override.
+    """Resolve test duration, honoring the per-suite env override.
 
     Priority: ENV_SUITE_MY_TEST_DURATION_SECONDS env var > profile
     ``my_duration_seconds`` param > 60 default. Invalid overrides are
@@ -642,7 +642,7 @@ def test_example(
 
 5. KPI Validation (optional — only when kpi_refs are configured)
    ├─> Load KPI configurations
-   ├─> Compare results vs. thresholds
+   ├─> Compare results against thresholds
    └─> Mark passed / failed / skipped
 
 6. Result Summarization (always runs)

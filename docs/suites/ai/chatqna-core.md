@@ -5,7 +5,7 @@ Runs the Chat Question-and-Answer Core sample application of Open Edge Platform*
 | | |
 |---|---|
 | **Test suite** | `test_chatqna_core` (`src/esq/suites/ai/gen/test_chatqna_core.py`) |
-| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker Compose* stack and configuration from `open-edge-platform/edge-ai-libraries`, pinned to a commit. |
+| **Integration type** | [Type 2: reproduce the original flow](../../guides/developer/integration-types.md#type-2-reproduce-the-original-flow). It runs the application's own Docker* Compose stack and configuration from `open-edge-platform/edge-ai-libraries`, pinned to a commit. |
 | **Key metric** | `p95_ttft_ms` (ms): 95th-percentile time to first streamed token |
 | **Devices** | CPU and GPU, selected by `compute_device` (GPU assigns all models to the GPU in the model config) |
 
@@ -42,6 +42,8 @@ Runs the Chat Question-and-Answer Core sample application of Open Edge Platform*
 | `model_id` | read from `model_config_path` | Model identifier reported with each scenario |
 | `scenario_matrix` | `[]` | Several backend scenarios, each with its own `test_id` and overrides, run in one test case |
 | `startup_timeout_seconds`, `startup_attempts`, `startup_poll_interval_seconds` | `2700`, `2`, `15` | Waiting for the stack to become healthy |
+| `startup_log_timeout_seconds` | the smaller of `600` and `startup_timeout_seconds` | Seconds to wait for the startup log messages |
+| `health_url`, `api_base_url` | `http://127.0.0.1:8888/health`, `http://127.0.0.1:8888` | Health check endpoint and base URL of the application API |
 | `request_timeout_seconds`, `timeout` | `180`, `1800` | Per-request and per-test time limits in seconds |
 | `ref_p50_query_latency_ms`, `ref_p95_query_latency_ms`, `ref_ttft_ms` | `-1.0` | Reference values shown with the results (`-1` means none) |
 | `preserve_environment`, `compose_project_name` | `false`, `esq-chatqna-core` | Keep the stack after the test, compose project name |

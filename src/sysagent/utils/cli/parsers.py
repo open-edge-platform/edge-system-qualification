@@ -292,7 +292,7 @@ For available profiles, use: {cli_name} list
         "--all",
         "-a",
         action="store_true",
-        help="Clean all directories (equivalent to --cache --thirdparty --data --venvs)",
+        help="Clean all directories and Docker images (equivalent to --cache --thirdparty --data --venvs --docker)",
     )
 
     # Group for specific directory cleaning only (without touching results/logs)

@@ -4,7 +4,7 @@
 
 ## Hardware
 
-To qualify as an Intel® AI Edge System under the ESQ program, platforms must meet rigorous benchmarks for performance, reliability, and scalability.
+To qualify as an Intel® AI Edge System under the ESQ program, platforms must meet specific requirements for performance, reliability, and scalability.
 
 | **Category** | **Processors** | **Specifications** | **Storage** | **Discrete GPU Options** |
 |--------------|------------------------|------------------------|-------------|------------------|
@@ -12,4 +12,4 @@ To qualify as an Intel® AI Edge System under the ESQ program, platforms must me
 | **Scalable Performance** | Intel® Xeon® 6 Processors,<br> 5th Gen Intel® Xeon® Scalable Processors, <br>Intel® Xeon® W Processors | **SKU**: Dual and Single Socket<br>**Minimum System Memory**: 128 GB DDR5 (Dual Channel) <br>| **Recommended**: 1 TB | N/A |
 | **Efficiency Optimized** | Intel® Core™ Ultra Processor (Series 2),<br>Intel® Core™ Ultra Processor (Series 3) | **Graphics**: Integrated GPU with 7 Xe-Cores or more <br> **SKU**: Single Socket <br>**Minimum System Memory**: 32 GB DDR5 (Dual Channel)| **Recommended**: 512 GB | N/A |
 | **Mainstream** | Intel® Core™ (Series 2),<br>Intel® Core™ (Series 3) | **Minimum System Memory**: 32 GB DDR5 | **Recommended**: 512 GB | N/A |
-| **Entry** | Intel® Processor for Desktop,<br>Intel® Processor X-series, <br>Intel® Processor N-series | **Minimum System Memory**: 16 GB DDR5 | **Recommended**: 512 GB | N/A |
+| **Entry** | Intel® Processor for Desktop,<br>Intel® Processor X-series,<br>Intel® Processor N-series | **Minimum System Memory**: 16 GB DDR5 | **Recommended**: 512 GB | N/A |

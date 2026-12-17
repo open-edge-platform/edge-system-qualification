@@ -1,5 +1,5 @@
 !!! info "Docker* Engine Download Source"
-    Intel® ESQ uses download.docker.com* as the default download source. To use a custom download source*, configure it with:
+    Intel® ESQ uses download.docker.com* as the default download source. To use a custom download source*, configure the source as follows:
 
     ```bash
     export DOCKER_SOURCE_URL=<custom_docker_source_url>

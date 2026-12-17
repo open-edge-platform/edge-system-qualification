@@ -2,6 +2,34 @@
 
 Intel® ESQ changelog and version history.
 
+## Version 2026.4.0 - December 2026
+
+### Changes
+- Added flags for interactive profile selection and for running profiles listed in a YAML file
+- Integrated OEP 2026.2 assets into the Time Series and Chat Q&A test suites
+- Upgraded OpenVINO™ toolkit, OpenVINO™ Model Server (OVMS), Intel® DL Streamer, and related dependencies for the qualification profile
+- Added reference data for Manufacturing test cases to the report
+- Added a generic VLM prompt test suite for Order Accuracy in the Retail AI suite
+- Standardized profile labels for report section grouping and selection
+- Removed weld porosity test cases from the Manufacturing suite
+- Updated the supported CPU generation in the Hybrid Edge System profile
+- Removed the Action AI test suite
+- Integrated the metrics manager microservice (M3) for platform-level telemetry collection
+- Discontinued media compose test cases from the Metro dependent suite
+- Added a pre-run readiness check
+- Optimized qualification profile runtime through selective testing
+- Added Take-Away Order Accuracy test cases to the Retail vertical profile
+- Added Dine-In Order Accuracy test cases to the Retail vertical profile
+- Fixed intermittent GitHub* and Pexels* resource download failures from the PRC network
+- Fixed VA suite stream density being below the baseline
+- Fixed higher than expected Gen AI Chat Q&A P95 latency
+
+### Known Issues
+- GPU utilization and Package Power metrics are inconsistent on Linux* kernel 6.14
+- Intel® DL Streamer pipeline instability causes timeouts and underreports dGPU stream performance
+- Memory is not released after Vision AI test cases complete on Panther Lake (PTL) systems
+- Qmassa Collector fallback logic incorrectly references a sysfs metric source
+
 ## Version 2026.3.0 - September 2026
 
 ### Changes

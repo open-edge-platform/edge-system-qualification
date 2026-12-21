@@ -891,7 +891,10 @@ def _resolve_and_execute_profiles_esq(
     preselected = (
         _build_default_profile_preselection(viable_requested_names, all_profiles_dict) if prompt_associated else {}
     )
-    include_additional = bool(preselected) and not qualification_only
+    # --filter scopes the run to the matching test(s): do not add the default optional profiles
+    # (and their dependency profiles) next to it, same as --qualification-only.
+    skip_additional = qualification_only or bool(filters)
+    include_additional = bool(preselected) and not skip_additional
     if include_additional and not force:
         # Ask first, so declining skips the (long) picker and runs just the requested profile(s).
         try:
@@ -901,8 +904,9 @@ def _resolve_and_execute_profiles_esq(
             return 1, False
         include_additional = response not in ("n", "no")
 
-    if preselected and qualification_only:
-        logger.info("Skipping the default optional profile(s) (--qualification-only flag)")
+    if preselected and skip_additional:
+        reason = "--qualification-only flag" if qualification_only else "--filter option"
+        logger.info(f"Skipping the default optional profile(s) ({reason})")
     elif preselected and not include_additional:
         logger.info("Running the requested profile(s) only")
     elif preselected:

@@ -30,6 +30,7 @@ import requests
 from sysagent.utils.infrastructure.retry import with_retry
 
 from .common import save_openvino_model
+from .ultralytics import pin_ultralytics_datasets_dir
 
 logger = logging.getLogger(__name__)
 
@@ -337,6 +338,8 @@ def export_yolo_model(
 
     try:
         from ultralytics import YOLO
+
+        pin_ultralytics_datasets_dir()
 
         # Change to temp directory to avoid polluting workspace
         os.chdir(temp_dir)

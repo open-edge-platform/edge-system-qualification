@@ -120,6 +120,32 @@ def download_yolo_model(model_id: str, models_dir: str | None = None) -> Path | 
         return None
 
 
+def pin_ultralytics_datasets_dir(datasets_dir: Path | None = None) -> None:
+    """
+    Keep Ultralytics datasets (for example the ``coco8`` INT8 calibration set) under ESQ's shared data directory.
+
+    Ultralytics keeps ``datasets_dir`` in its per-user settings file, so a value left by an earlier run
+    (for example a working directory inside ``thirdparty/order-accuracy``) would make an INT8 export create
+    that directory and make the Order Accuracy tests skip their repository clone. The datasets are shared by
+    the suites that export YOLO models, so they go to ``esq_data/data/ultralytics/datasets`` and not into the
+    data directory of one suite.
+
+    Args:
+        datasets_dir: Directory Ultralytics should download datasets into
+            (default: ``<CORE_DATA_DIR>/data/ultralytics/datasets``)
+    """
+    try:
+        from ultralytics import settings
+
+        if datasets_dir is None:
+            core_data_dir = os.environ.get("CORE_DATA_DIR", os.path.join(os.getcwd(), "esq_data"))
+            datasets_dir = Path(core_data_dir) / "data" / "ultralytics" / "datasets"
+        datasets_dir.mkdir(parents=True, exist_ok=True)
+        settings.update({"datasets_dir": str(datasets_dir)})
+    except Exception as e:
+        logger.warning(f"Could not set the Ultralytics datasets directory: {e}")
+
+
 def export_yolo_model(
     model_id: str,
     models_dir: str = "models",
@@ -205,6 +231,8 @@ def export_yolo_model(
 
     try:
         from ultralytics import YOLO
+
+        pin_ultralytics_datasets_dir()
 
         # Convert to OpenVINO IR with custom export arguments
         model = YOLO(str(pt_path), task="detect")

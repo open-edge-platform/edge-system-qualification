@@ -143,8 +143,12 @@ def _download_from_huggingface(
                 import timm
 
                 logger.info(f"Downloading timm model: {hf_repo}")
-                # Download from timm (supports HuggingFace Hub models)
-                model = timm.create_model(hf_repo, pretrained=True)
+                # Download from timm (supports HuggingFace Hub models). Recent timm releases require the
+                # 'hf-hub:' source prefix for a Hub repo id such as 'timm/efficientnet_b0.ra_in1k'.
+                timm_model_name = hf_repo
+                if "/" in hf_repo and ":" not in hf_repo:
+                    timm_model_name = f"hf-hub:{hf_repo}"
+                model = timm.create_model(timm_model_name, pretrained=True)
                 model.eval()
 
                 logger.info(f"✓ Downloaded timm model: {hf_repo}")

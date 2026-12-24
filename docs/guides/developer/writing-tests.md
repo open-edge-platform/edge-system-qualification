@@ -33,6 +33,7 @@ Key rules:
 - **Qualification profiles reuse the shared definitions.** A qualification references KPIs by name with `kpi_refs` and refines only what differs (for example, the threshold) with `kpi_override`. The base definition stays in `config.yml`.
 - **Each result must have exactly one key metric.** Call `result.set_key_metric("metric_name")` after populating `result.metrics` to designate the single most representative value. This is the value surfaced in summary views and used as the primary comparison point. A result with no key metric, or multiple key metrics, produces incomplete reports.
 - **Prerequisite guards must fail, not skip, in qualification profiles.** When a test cannot run because a required tool, capability, or kernel setting is absent, call `pytest.fail` for qualification profiles and `pytest.skip` for data-collection profiles. Use `(pytest.fail if is_qualification else pytest.skip)(reason)` so the same guard works correctly in both contexts. A silent skip in a qualification run hides a real system deficiency.
+- **Run commands and background processes with the shared helpers, not `subprocess`.** Use `run_command` and `start_process` from `sysagent.utils.core` ([details](#running-commands-and-background-processes)). A native `import subprocess` or `Popen` call is flagged by Bandit and fails the security scan.
 - **Do not add `test_id` or `display_name` to `result.parameters`.** These are already encoded in `result.name` (set as `f"{test_id} - {test_display_name}"`) and are auto-populated by the framework. Use `result.parameters` for domain-specific context that aids debugging — for example, the device list, model name, codec, or resolution.
 
 ---
@@ -383,27 +384,64 @@ Choose the entries this way:
 4. Omit `test_ids` only when the whole profile is already quick.
 5. Note the approximate time per entry in a comment, so reviewers can see the cost.
 
-Update `smoke.yml` when you add a test, a device, or a profile that replaces the listed one. Every `smoke.yml` is
-validated in CI; an unknown profile or test ID fails the **Verify Test Benchmark Status** check.
+Update `smoke.yml` when you add a test, a device, or a profile that replaces the listed one. An unknown profile
+or test ID in `smoke.yml` is reported as an error when the file is loaded.
 
-### How CI uses it
+### Choosing what to run for a change
 
-The Test Benchmark workflow runs only what a pull request affects:
+Use the smoke tests to check a change quickly instead of running every profile. The table shows what to run:
 
-| Change | What runs |
-|--------|-----------|
+| Change | What to run |
+|--------|-------------|
 | Profile YAML | The whole profile, with its `depends_on` profiles |
 | Test, helper, container or data file of a sub-suite | Smoke tests of the affected tests |
 | Shared util or framework module | Smoke tests of the tests that import it, directly or indirectly |
-| Plugins, CLI, config loading, reporting, dependencies | Smoke tests of every sub-suite |
-| Docs, unit tests, agent files | Nothing; the check passes without a run |
+| Plugins, CLI, config loading, reporting, dependencies | Smoke tests of every sub-suite (`esq run --smoke all`) |
+| Docs, unit tests, agent files | Nothing |
 
-When a test has no smoke entries, CI runs one whole profile that uses it instead, which is slower. When a pull
-request matches several rows, the selections are combined and the widest one wins per profile: a whole profile
-beats a list of test IDs. The full rules are in `.github/scripts/README.md` in the source repository.
+A test without smoke entries is checked by running one whole profile that uses it, which is slower. When a change
+matches several rows, combine the selections and keep the widest one per profile: a whole profile covers a list
+of test IDs.
 
 ---
 
+## Running Commands and Background Processes
+
+Tests and suite helpers run external tools through the shared helpers in `sysagent.utils.core` instead of importing `subprocess`. The helpers run argument lists (never a shell string), apply timeouts and are reviewed once for security, so every suite gets the same behavior and the Bandit scan stays clean.
+
+| Need | Helper | Notes |
+|------|--------|-------|
+| Run a command and wait for it | `run_command(command, timeout=...)` | Returns a `ProcessResult` with `success`, `returncode`, `stdout`, `stderr` and `timed_out` |
+| Same, as a tuple | `run_command_with_output(command, timeout=...)` | `(returncode, stdout, stderr)` |
+| Check that a tool is installed | `check_command_available("tool")` | Looks the tool up on the `PATH` |
+| Retry a flaky command | `run_command_with_retry` in `sysagent.utils.infrastructure.retry` | For network or registry commands |
+| Start a long-running or background process | `start_process(command, stdout=...)` | Returns a `ProcessHandle` |
+
+`start_process` runs the process in its own session and process group. Use the handle to wait and to stop it:
+
+```python
+from sysagent.utils.core import run_command, start_process
+
+result = run_command(["lscpu"], timeout=10)
+if not result.success:
+    pytest.fail(f"lscpu failed: {result.stderr}")
+
+with open(output_path, "w", encoding="utf-8") as out:
+    worker = start_process(["my-tool", "--duration", "60"], stdout=out)
+try:
+    while worker.wait(timeout=1) == -1:  # -1 means: still running
+        read_progress(output_path)       # for example update partial results
+finally:
+    worker.terminate()                   # stops the whole process group; SIGKILL as a fallback
+```
+
+Guidelines:
+
+- Pass a **list of arguments**, never `shell=True` or a command string, and validate values that come from a profile before they reach a command line.
+- Stop what you start in `finally` (see the [Test Execution Pattern](#test-execution-pattern)), so Ctrl+C or a failure leaves nothing running.
+- Look for an existing helper before writing a new one. For example, `test_stress_ng.py` uses `run_command` and the cyclictest runner uses `start_process`.
+
+---
 ## Test Execution Pattern
 
 All Intel® ESQ tests follow a standardized 7-step pattern for consistency and reliability. Production tests wrap execution in `try` / `except` / `finally` so that:

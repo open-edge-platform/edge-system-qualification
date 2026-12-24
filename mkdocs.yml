@@ -200,6 +200,7 @@ nav:
       - Advanced:
         - Best Practices: guides/developer/advanced.md
         - Allure Report Customization: guides/developer/allure-reports.md
+      - Agent Skills: guides/developer/agent-skills.md
   - About:
     - about/index.md
     - License: about/license.md

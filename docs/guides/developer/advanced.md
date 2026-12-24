@@ -37,7 +37,7 @@ This page covers recommended practices for test design, configuration, and secur
 ### Security
 
 1. **Validate user inputs** — Use allow-lists for any user-provided values.
-2. **Avoid `shell=True`** — Use list-based subprocess calls.
+2. **Avoid `shell=True`** — Run commands as argument lists through the shared `run_command` and `start_process` helpers from `sysagent.utils.core` instead of importing `subprocess` (see [Running Commands and Background Processes](writing-tests.md#running-commands-and-background-processes)).
 3. **Set restrictive file permissions** — Use `0o750` or `0o770`.
 4. **Never log secrets** — Keep tokens, passwords, and API keys out of log output.
 

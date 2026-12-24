@@ -242,3 +242,4 @@ The framework reads YAML test keys (e.g., `test_dlstreamer`) and locates the cor
 | [Modular Telemetry](telemetry.md) | Background metric collection during test execution |
 | [Best Practices & Advanced Topics](advanced.md) | Design guidelines, multi-device testing, Docker*, profile inheritance |
 | [Allure Report Customization](allure-reports.md) | Customizing the bundled Allure3 report UI |
+| [Agent Skills](agent-skills.md) | Repo-owned agent skills in `.agents/skills/` for feature/bugfix development |
